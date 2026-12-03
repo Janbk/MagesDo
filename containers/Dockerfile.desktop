@@ -1,0 +1,90 @@
+# syntax=docker/dockerfile:1
+# Dockerfile for building Mages Linux desktop application
+# 
+# This container builds the Linux desktop AppImage, .deb, and .rpm packages
+# 
+# Usage:
+#   docker build -t mages-desktop-builder -f containers/Dockerfile.desktop .
+#   docker run --rm -v $(pwd):/srv/app -w /srv/app mages-desktop-builder
+
+ARG jdk_version=25
+FROM docker.io/eclipse-temurin:${jdk_version}-jdk AS builder
+
+# Install system dependencies for building
+ARG destination=/srv/app
+WORKDIR ${destination}
+
+# Set up environment
+ENV PATH="/root/.cargo/bin:${PATH}" \
+  GRADLE_USER_HOME=/root/.gradle \
+  JAVA_HOME=/usr/lib/jvm/java-${jdk_version}-openjdk-amd64
+
+# Install build dependencies
+RUN apt-get update && \
+  apt-get --assume-yes --no-install-recommends install \
+    # Build tools
+    ca-certificates \
+    curl \
+    gcc \
+    g++ \
+    libc6-dev \
+    libstdc++6 \
+    make \
+    pkg-config \
+    cmake \
+    # For AppImage
+    patchelf \
+    binutils \
+    libfuse2 \
+    # For .deb and .rpm
+    dpkg \
+    rpm \
+    alien \
+    # For MapLibre (optional, but useful for full builds)
+    libgl1-mesa-dev \
+    libglu1-mesa-dev \
+    # Cleanup
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Rust toolchain
+COPY ["rust-toolchain.toml", "./rust-toolchain.toml"]
+RUN \
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable && \
+  rustup default "$(awk -F'"' '/^channel/ { print $2; exit }' rust-toolchain.toml)" && \
+  rustup target add x86_64-unknown-linux-gnu
+
+# Install wasm-bindgen for web dependencies (if needed)
+COPY ["rust/Cargo.lock", "./rust/Cargo.lock"]
+RUN --mount=type=cache,target=/root/.cargo/registry \
+  --mount=type=cache,target=/root/.cargo/git \
+  BINDGEN_VERSION="$(awk -F'"' '/^name = "wasm-bindgen"$/ { found = 1 } found && /^version = / { print $2; exit }' rust/Cargo.lock)" && \
+  cargo install wasm-bindgen-cli --version "${BINDGEN_VERSION}" --locked
+
+# Copy the entire project
+COPY [".", "${destination}"]
+
+# Build the desktop application
+# This will create AppImage, .deb, and .rpm packages in desktopApp/build/compose/binaries/main
+RUN --mount=type=cache,target=/root/.gradle \
+  --mount=type=cache,target=/root/.cargo/registry \
+  --mount=type=cache,target=/root/.cargo/git \
+  --mount=type=cache,target=${destination}/desktopApp/build \
+  ./gradlew :desktopApp:packageDistributionForCurrentOS --no-daemon \
+  --stacktrace
+
+# Final stage - minimal runtime image for the built packages
+FROM docker.io/alpine:3.24 AS runtime
+
+ARG app_dir=/srv/app
+RUN apk add --no-cache lighttpd
+
+# Copy built packages from builder
+COPY --from=builder \
+  ["/srv/app/desktopApp/build/compose/binaries/main", "${app_dir}/build"]
+
+WORKDIR ${app_dir}
+EXPOSE 8080
+
+# Start a simple web server to serve the built packages
+ENTRYPOINT ["/usr/sbin/lighttpd"]
+CMD ["-D", "-f", "/etc/lighttpd/lighttpd.conf"]
