@@ -1,24 +1,12 @@
 package org.mlm.mages.todo
 
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-import org.mlm.mages.CoreClient
-import org.mlm.mages.FfiError
+import org.mlm.mages.MatrixService
+import org.mlm.mages.ui.viewmodel.BaseViewModel
 
 class TodoViewModel(
-    private val coreClient: CoreClient,
-) {
-    private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
-
-    private val _state = MutableStateFlow<TodoScreenState>(TodoScreenState.Loading)
-    val state: StateFlow<TodoScreenState> = _state.asStateFlow()
+    private val service: MatrixService,
+) : BaseViewModel<TodoScreenState>(TodoScreenState.Loading) {
 
     init {
         loadTodoRooms()
@@ -38,12 +26,11 @@ class TodoViewModel(
     }
 
     private fun loadTodoRooms() {
-        scope.launch {
+        launch {
             _state.value = TodoScreenState.Loading
             try {
-                val rooms = coreClient.getTodoRooms()
-                val currentState = _state.value
-                val selectedRoom = when (currentState) {
+                val rooms = service.port.getTodoRooms()
+                val selectedRoom = when (val currentState = _state.value) {
                     is TodoScreenState.Content -> currentState.selectedRoom
                     else -> rooms.firstOrNull()
                 }
@@ -53,8 +40,6 @@ class TodoViewModel(
                         selectedRoom = selectedRoom
                     )
                 }
-            } catch (e: FfiError) {
-                _state.value = TodoScreenState.Error(e.message ?: "Failed to load todo rooms")
             } catch (e: Exception) {
                 _state.value = TodoScreenState.Error(e.message ?: "Failed to load todo rooms")
             }
@@ -62,35 +47,29 @@ class TodoViewModel(
     }
 
     private fun createTodoRoom(name: String, description: String?) {
-        scope.launch {
+        launch {
             try {
-                coreClient.createTodoRoom(name, description)
+                service.port.createTodoRoom(name, description)
                 loadTodoRooms()
-            } catch (e: FfiError) {
-                // Handle error
             } catch (e: Exception) {
-                // Handle error
+                _state.value = TodoScreenState.Error(e.message ?: "Failed to create todo room")
             }
         }
     }
 
     private fun selectRoom(room: TodoRoom) {
-        scope.launch {
-            _state.update { currentState ->
-                when (currentState) {
-                    is TodoScreenState.Content -> {
-                        currentState.copy(selectedRoom = room)
-                    }
-                    else -> currentState
-                }
+        _state.update { currentState ->
+            when (currentState) {
+                is TodoScreenState.Content -> currentState.copy(selectedRoom = room)
+                else -> currentState
             }
         }
     }
 
     private fun loadRoomTodos(roomId: String) {
-        scope.launch {
+        launch {
             try {
-                val room = coreClient.loadTodoRoom(roomId)
+                val room = service.port.loadTodoRoom(roomId)
                 _state.update { currentState ->
                     when (currentState) {
                         is TodoScreenState.Content -> {
@@ -105,133 +84,117 @@ class TodoViewModel(
                         else -> currentState
                     }
                 }
-            } catch (e: FfiError) {
-                // Handle error
             } catch (e: Exception) {
-                // Handle error
+                _state.value = TodoScreenState.Error(e.message ?: "Failed to load todos")
             }
         }
     }
 
     private fun addTodoItem(roomId: String, text: String) {
-        scope.launch {
+        launch {
             try {
-                val newTodo = coreClient.addTodoItem(roomId, text)
-                val currentState = _state.value
-                if (currentState is TodoScreenState.Content) {
-                    val updatedRooms = currentState.rooms.map { room ->
-                        if (room.roomId == roomId) {
-                            val updatedTodos = room.todos + listOf(newTodo)
-                            room.copy(todos = updatedTodos)
-                        } else {
-                            room
+                val newTodo = service.port.addTodoItem(roomId, text)
+                _state.update { currentState ->
+                    when (currentState) {
+                        is TodoScreenState.Content -> {
+                            val updatedRooms = currentState.rooms.map { room ->
+                                if (room.roomId == roomId) {
+                                    room.copy(todos = room.todos + listOf(newTodo))
+                                } else {
+                                    room
+                                }
+                            }
+                            currentState.copy(rooms = updatedRooms)
                         }
-                    }
-                    _state.update {
-                        currentState.copy(rooms = updatedRooms)
+                        else -> currentState
                     }
                 }
-            } catch (e: FfiError) {
-                // Handle error
             } catch (e: Exception) {
-                // Handle error
+                _state.value = TodoScreenState.Error(e.message ?: "Failed to add todo")
             }
         }
     }
 
     private fun toggleTodoItem(roomId: String, itemId: String, completed: Boolean) {
-        scope.launch {
+        launch {
             try {
-                coreClient.toggleTodoItem(roomId, itemId, completed, null)
-                val currentState = _state.value
-                if (currentState is TodoScreenState.Content) {
-                    val updatedRooms = currentState.rooms.map { room ->
-                        if (room.roomId == roomId) {
-                            val updatedTodos = room.todos.map { todo ->
-                                if (todo.id == itemId) {
-                                    todo.copy(completed = completed)
+                service.port.toggleTodoItem(roomId, itemId, completed, null)
+                _state.update { currentState ->
+                    when (currentState) {
+                        is TodoScreenState.Content -> {
+                            val updatedRooms = currentState.rooms.map { room ->
+                                if (room.roomId == roomId) {
+                                    room.copy(
+                                        todos = room.todos.map { todo ->
+                                            if (todo.id == itemId) todo.copy(completed = completed) else todo
+                                        }
+                                    )
                                 } else {
-                                    todo
+                                    room
                                 }
                             }
-                            room.copy(todos = updatedTodos)
-                        } else {
-                            room
+                            currentState.copy(rooms = updatedRooms)
                         }
-                    }
-                    _state.update {
-                        currentState.copy(rooms = updatedRooms)
+                        else -> currentState
                     }
                 }
-            } catch (e: FfiError) {
-                // Handle error
             } catch (e: Exception) {
-                // Handle error
+                _state.value = TodoScreenState.Error(e.message ?: "Failed to toggle todo")
             }
         }
     }
 
     private fun deleteTodoItem(roomId: String, itemId: String) {
-        scope.launch {
+        launch {
             try {
-                coreClient.deleteTodoItem(roomId, itemId, null)
-                val currentState = _state.value
-                if (currentState is TodoScreenState.Content) {
-                    val updatedRooms = currentState.rooms.map { room ->
-                        if (room.roomId == roomId) {
-                            val updatedTodos = room.todos.filter { todo ->
-                                todo.id != itemId
+                service.port.deleteTodoItem(roomId, itemId, null)
+                _state.update { currentState ->
+                    when (currentState) {
+                        is TodoScreenState.Content -> {
+                            val updatedRooms = currentState.rooms.map { room ->
+                                if (room.roomId == roomId) {
+                                    room.copy(todos = room.todos.filter { it.id != itemId })
+                                } else {
+                                    room
+                                }
                             }
-                            room.copy(todos = updatedTodos)
-                        } else {
-                            room
+                            currentState.copy(rooms = updatedRooms)
                         }
-                    }
-                    _state.update {
-                        currentState.copy(rooms = updatedRooms)
+                        else -> currentState
                     }
                 }
-            } catch (e: FfiError) {
-                // Handle error
             } catch (e: Exception) {
-                // Handle error
+                _state.value = TodoScreenState.Error(e.message ?: "Failed to delete todo")
             }
         }
     }
 
     private fun editTodoItem(roomId: String, itemId: String, newText: String) {
-        scope.launch {
+        launch {
             try {
-                coreClient.editTodoItem(roomId, itemId, newText, null)
-                val currentState = _state.value
-                if (currentState is TodoScreenState.Content) {
-                    val updatedRooms = currentState.rooms.map { room ->
-                        if (room.roomId == roomId) {
-                            val updatedTodos = room.todos.map { todo ->
-                                if (todo.id == itemId) {
-                                    todo.copy(text = newText)
+                service.port.editTodoItem(roomId, itemId, newText, null)
+                _state.update { currentState ->
+                    when (currentState) {
+                        is TodoScreenState.Content -> {
+                            val updatedRooms = currentState.rooms.map { room ->
+                                if (room.roomId == roomId) {
+                                    room.copy(
+                                        todos = room.todos.map { todo ->
+                                            if (todo.id == itemId) todo.copy(text = newText) else todo
+                                        }
+                                    )
                                 } else {
-                                    todo
+                                    room
                                 }
                             }
-                            room.copy(todos = updatedTodos)
-                        } else {
-                            room
+                            currentState.copy(rooms = updatedRooms)
                         }
-                    }
-                    _state.update {
-                        currentState.copy(rooms = updatedRooms)
+                        else -> currentState
                     }
                 }
-            } catch (e: FfiError) {
-                // Handle error
             } catch (e: Exception) {
-                // Handle error
+                _state.value = TodoScreenState.Error(e.message ?: "Failed to edit todo")
             }
         }
-    }
-
-    fun cleanup() {
-        scope.cancel()
     }
 }

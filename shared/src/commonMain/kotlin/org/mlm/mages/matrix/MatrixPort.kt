@@ -11,6 +11,9 @@ import org.mlm.mages.LinkPreview
 import org.mlm.mages.MessageEvent
 import org.mlm.mages.RoomSummary
 import org.mlm.mages.StickerInfo
+import org.mlm.mages.todo.TodoItem
+import org.mlm.mages.todo.TodoListMetadata
+import org.mlm.mages.todo.TodoRoom
 import androidx.compose.runtime.Composable
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
@@ -994,6 +997,18 @@ interface MatrixPort {
     suspend fun loginEmail(email: String, password: String, deviceDisplayName: String?)
     suspend fun loginPhone(country: String, phone: String, password: String, deviceDisplayName: String?)
     suspend fun listRooms(): List<RoomSummary>
+
+    // ============ Todo List ============
+    suspend fun getTodoRooms(): List<TodoRoom>
+    suspend fun createTodoRoom(name: String, description: String?): String
+    suspend fun getTodoListMetadata(roomId: String): TodoListMetadata?
+    suspend fun addTodoItem(roomId: String, text: String): TodoItem
+    suspend fun toggleTodoItem(roomId: String, itemId: String, completed: Boolean, originalEventId: String?): Result<Unit>
+    suspend fun deleteTodoItem(roomId: String, itemId: String, originalEventId: String?): Result<Unit>
+    suspend fun editTodoItem(roomId: String, itemId: String, newText: String, originalEventId: String?): Result<Unit>
+    suspend fun loadTodoItems(roomId: String): List<TodoItem>
+    suspend fun loadTodoRoom(roomId: String): TodoRoom
+
     suspend fun recent(roomId: String, limit: Int = 50): List<MessageEvent>
     suspend fun eventsByIds(roomId: String, eventIds: List<String>): List<MessageEvent>
     suspend fun eventDetails(roomId: String, eventId: String): MessageEvent?

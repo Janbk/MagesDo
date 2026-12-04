@@ -90,6 +90,7 @@ fun DesktopChatHost(
                         onOpenSearch = onOpenSearch,
                         onOpenAccountSwitcher = onOpenAccountSwitcher,
                         onOpenJoinPreview = onOpenJoinPreview,
+                        onOpenTodoList = onOpenTodoList,
                     )
                 }
                 VerticalDivider()

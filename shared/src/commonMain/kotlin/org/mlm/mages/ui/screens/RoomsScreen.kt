@@ -55,6 +55,7 @@ fun RoomsScreen(
     onOpenSearch: () -> Unit,
     onOpenAccountSwitcher: () -> Unit,
     onOpenJoinPreview: (String, Boolean) -> Unit,
+    onOpenTodoList: () -> Unit,
 ) {
     val state by viewModel.state.collectAsState()
     val settingsRepository: SettingsRepository<AppSettings> = koinInject()
