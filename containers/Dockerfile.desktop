@@ -15,9 +15,10 @@ ARG destination=/srv/app
 WORKDIR ${destination}
 
 # Set up environment
+# NOTE: eclipse-temurin images install the JDK at /opt/java/openjdk, not /usr/lib/jvm
 ENV PATH="/root/.cargo/bin:${PATH}" \
   GRADLE_USER_HOME=/root/.gradle \
-  JAVA_HOME=/usr/lib/jvm/java-${jdk_version}-openjdk-amd64
+  JAVA_HOME=/opt/java/openjdk
 
 # Install build dependencies
 RUN apt-get update && \
@@ -36,13 +37,17 @@ RUN apt-get update && \
     patchelf \
     binutils \
     libfuse2 \
-    # For .deb and .rpm
+    # For .deb and .rpm (fakeroot is required by jpackage's deb bundler)
     dpkg \
     rpm \
     alien \
+    fakeroot \
     # For MapLibre (optional, but useful for full builds)
     libgl1-mesa-dev \
     libglu1-mesa-dev \
+    # Native deps for Rust crates (alsa-sys needs ALSA headers, aws-lc-sys build scripts use perl)
+    libasound2-dev \
+    perl \
     # Cleanup
     && rm -rf /var/lib/apt/lists/*
 
