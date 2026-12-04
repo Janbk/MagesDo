@@ -8,25 +8,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.MoreVert
+import mages.shared.generated.resources.*
+import org.jetbrains.compose.resources.painterResource
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
@@ -44,6 +40,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,7 +69,7 @@ fun TodoListRoute(
     onBack: () -> Unit,
     viewModel: TodoViewModel = koinInject(),
 ) {
-    val state by viewModel.state
+    val state by viewModel.state.collectAsState()
     val scope = rememberCoroutineScope()
 
     TodoListScreen(
@@ -100,7 +97,7 @@ fun TodoListScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
-                            Icons.Default.ArrowBack,
+                            painter = painterResource(Res.drawable.ic_arrow_back),
                             contentDescription = "Back"
                         )
                     }
@@ -110,7 +107,7 @@ fun TodoListScreen(
                         onClick = { onEvent(TodoEvent.Refresh) }
                     ) {
                         Icon(
-                            Icons.Default.MoreVert,
+                            painter = painterResource(Res.drawable.ic_more_vert),
                             contentDescription = "Refresh"
                         )
                     }
@@ -121,7 +118,7 @@ fun TodoListScreen(
             FloatingActionButton(
                 onClick = { onEvent(TodoEvent.CreateRoom("New Todo List", null)) }
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Create new todo list")
+                Icon(painter = painterResource(Res.drawable.ic_add), contentDescription = "Create new todo list")
             }
         }
     ) { paddingValues ->
@@ -153,6 +150,7 @@ fun TodoListScreen(
                 }
                 is TodoScreenState.Error -> {
                     EmptyState(
+                        icon = painterResource(Res.drawable.ic_error),
                         title = "Error",
                         subtitle = state.message,
                         modifier = Modifier.align(Alignment.Center)
@@ -385,8 +383,7 @@ fun TodoRoomContent(
                 label = { Text("Add a new todo") },
                 placeholder = { Text("What needs to be done?") },
                 modifier = Modifier.weight(1f),
-                singleLine = true,
-                onValueChange = { newTodoText = it }
+                singleLine = true
             )
             
             Spacer(modifier = Modifier.size(8.dp))
@@ -400,7 +397,7 @@ fun TodoRoomContent(
                 },
                 enabled = newTodoText.isNotBlank()
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Add")
+                Icon(painter = painterResource(Res.drawable.ic_add), contentDescription = "Add")
             }
         }
         
@@ -409,6 +406,7 @@ fun TodoRoomContent(
         // Todo list
         if (room.todos.isEmpty()) {
             EmptyState(
+                icon = painterResource(Res.drawable.ic_checklist),
                 title = "No todos yet",
                 subtitle = "Add a todo to get started",
                 modifier = Modifier.fillMaxWidth()
@@ -488,13 +486,13 @@ fun TodoItemView(
                     onClick = onEditSave,
                     modifier = Modifier.size(32.dp)
                 ) {
-                    Icon(Icons.Default.Check, contentDescription = "Save")
+                    Icon(painter = painterResource(Res.drawable.ic_check), contentDescription = "Save")
                 }
                 IconButton(
                     onClick = onEditCancel,
                     modifier = Modifier.size(32.dp)
                 ) {
-                    Icon(Icons.Default.Close, contentDescription = "Cancel")
+                    Icon(painter = painterResource(Res.drawable.ic_close), contentDescription = "Cancel")
                 }
             }
         } else {
@@ -515,7 +513,7 @@ fun TodoItemView(
                 onClick = onDelete,
                 modifier = Modifier.size(32.dp)
             ) {
-                Icon(Icons.Default.Delete, contentDescription = "Delete")
+                Icon(painter = painterResource(Res.drawable.ic_delete), contentDescription = "Delete")
             }
         }
     }

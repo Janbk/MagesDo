@@ -1327,6 +1327,78 @@ impl Client {
         self.core.is_logged_in()
     }
 
+    // ============ Todo List Methods ============
+
+    pub async fn create_todo_room(
+        &self,
+        name: String,
+        description: Option<String>,
+    ) -> Result<String, FfiError> {
+        self.core.create_todo_room(name, description).await
+    }
+
+    pub async fn get_todo_list_metadata(
+        &self,
+        room_id: String,
+    ) -> Result<Option<TodoListMetadata>, FfiError> {
+        self.core.get_todo_list_metadata(room_id).await
+    }
+
+    pub async fn add_todo_item(
+        &self,
+        room_id: String,
+        text: String,
+    ) -> Result<TodoItem, FfiError> {
+        self.core.add_todo_item(room_id, text).await
+    }
+
+    pub async fn toggle_todo_item(
+        &self,
+        room_id: String,
+        item_id: String,
+        completed: bool,
+        original_event_id: Option<String>,
+    ) -> Result<(), FfiError> {
+        self.core
+            .toggle_todo_item(room_id, item_id, completed, original_event_id)
+            .await
+    }
+
+    pub async fn delete_todo_item(
+        &self,
+        room_id: String,
+        item_id: String,
+        original_event_id: Option<String>,
+    ) -> Result<(), FfiError> {
+        self.core
+            .delete_todo_item(room_id, item_id, original_event_id)
+            .await
+    }
+
+    pub async fn edit_todo_item(
+        &self,
+        room_id: String,
+        item_id: String,
+        new_text: String,
+        original_event_id: Option<String>,
+    ) -> Result<(), FfiError> {
+        self.core
+            .edit_todo_item(room_id, item_id, new_text, original_event_id)
+            .await
+    }
+
+    pub async fn load_todo_items(&self, room_id: String) -> Result<Vec<TodoItem>, FfiError> {
+        self.core.load_todo_items(room_id).await
+    }
+
+    pub async fn load_todo_room(&self, room_id: String) -> Result<TodoRoom, FfiError> {
+        self.core.load_todo_room(room_id).await
+    }
+
+    pub async fn get_todo_rooms(&self) -> Result<Vec<TodoRoom>, FfiError> {
+        self.core.get_todo_rooms().await
+    }
+
     fn next_sub_id(&self) -> u64 {
         self.subs_counter
             .fetch_add(1, Ordering::Relaxed)

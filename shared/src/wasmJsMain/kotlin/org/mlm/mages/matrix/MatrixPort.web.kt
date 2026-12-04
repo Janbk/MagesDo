@@ -24,6 +24,9 @@ import org.mlm.mages.LinkPreview
 import org.mlm.mages.MessageEvent
 import org.mlm.mages.RoomSummary
 import org.mlm.mages.StickerInfo
+import org.mlm.mages.todo.TodoItem
+import org.mlm.mages.todo.TodoListMetadata
+import org.mlm.mages.todo.TodoRoom
 import org.mlm.mages.platform.MagesPaths
 import org.mlm.mages.platform.clearWebBlob
 import org.mlm.mages.platform.isTgsSticker
@@ -460,6 +463,55 @@ class WebStubMatrixPort : MatrixPort, VerificationService {
             val arr = raw.toJsonArray()
             wasmJson.decodeFromJsonElement<List<RoomSummary>>(arr)
         }
+
+    // ============ Todo List ============
+
+    override suspend fun getTodoRooms(): List<TodoRoom> =
+        wasmJson.decodeFromJsonElement<List<TodoRoom>>(
+            requireClient().getTodoRooms().await<JsAny?>().toJsonArray()
+        )
+
+    override suspend fun createTodoRoom(name: String, description: String?): String =
+        requireClient().createTodoRoom(name, description).await<JsAny?>() as String
+
+    override suspend fun getTodoListMetadata(roomId: String): TodoListMetadata? =
+        requireClient().getTodoListMetadata(roomId).awaitValue("getTodoListMetadata")
+
+    override suspend fun addTodoItem(roomId: String, text: String): TodoItem =
+        requireClient().addTodoItem(roomId, text).awaitValue<TodoItem>("addTodoItem")
+            ?: throw IllegalStateException("addTodoItem returned null")
+
+    override suspend fun toggleTodoItem(
+        roomId: String,
+        itemId: String,
+        completed: Boolean,
+        originalEventId: String?,
+    ): Result<Unit> =
+        requireClient().toggleTodoItem(roomId, itemId, completed, originalEventId).awaitUnitResult()
+
+    override suspend fun deleteTodoItem(
+        roomId: String,
+        itemId: String,
+        originalEventId: String?,
+    ): Result<Unit> =
+        requireClient().deleteTodoItem(roomId, itemId, originalEventId).awaitUnitResult()
+
+    override suspend fun editTodoItem(
+        roomId: String,
+        itemId: String,
+        newText: String,
+        originalEventId: String?,
+    ): Result<Unit> =
+        requireClient().editTodoItem(roomId, itemId, newText, originalEventId).awaitUnitResult()
+
+    override suspend fun loadTodoItems(roomId: String): List<TodoItem> =
+        wasmJson.decodeFromJsonElement<List<TodoItem>>(
+            requireClient().loadTodoItems(roomId).await<JsAny?>().toJsonArray()
+        )
+
+    override suspend fun loadTodoRoom(roomId: String): TodoRoom =
+        requireClient().loadTodoRoom(roomId).awaitValue<TodoRoom>("loadTodoRoom")
+            ?: throw IllegalStateException("loadTodoRoom returned null")
 
     override suspend fun recent(roomId: String, limit: Int): List<MessageEvent> {
         val raw = requireClient().recentEvents(roomId, limit.toDouble()).await<JsAny?>()
