@@ -70,10 +70,11 @@ COPY [".", "${destination}"]
 
 # Build the desktop application
 # This will create AppImage, .deb, and .rpm packages in desktopApp/build/compose/binaries/main
+# NOTE: desktopApp/build must NOT be a cache mount here; cache mounts are not
+# committed to the image layer, and the runtime stage COPYs the packages from it.
 RUN --mount=type=cache,target=/root/.gradle \
   --mount=type=cache,target=/root/.cargo/registry \
   --mount=type=cache,target=/root/.cargo/git \
-  --mount=type=cache,target=${destination}/desktopApp/build \
   ./gradlew :desktopApp:packageDistributionForCurrentOS --no-daemon \
   --stacktrace
 
