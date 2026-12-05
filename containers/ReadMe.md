@@ -2,6 +2,86 @@
 
 This directory contains Docker configurations for building and running Mages in containers.
 
+## Container Runtime Compatibility
+
+All commands in this document work with both **Docker** and **Podman**.
+
+### Using Podman
+
+Podman is a daemonless container engine that can be used as a drop-in replacement for Docker in most cases.
+
+#### Podman vs Docker Commands
+
+| Docker Command | Podman Equivalent | Notes |
+|---------------|-------------------|-------|
+| `docker build` | `podman build` | Works the same |
+| `docker run` | `podman run` | Works the same |
+| `docker compose` | `podman compose` | Use Podman 4.0+ |
+| `docker push` | `podman push` | Works the same |
+| `docker pull` | `podman pull` | Works the same |
+
+#### Running with Podman
+
+For basic commands, just replace `docker` with `podman`:
+
+```shell
+# Build with Podman
+podman build -t mages-desktop-builder -f containers/Dockerfile.desktop .
+
+# Run with Podman
+podman run --rm \
+  -v $(pwd):/srv/app \
+  -w /srv/app \
+  mages-desktop-builder
+```
+
+#### Podman Compose
+
+For Docker Compose files, use `podman compose` (available in Podman 4.0+):
+
+```shell
+# Build with Podman Compose
+podman compose -f containers/docker-compose.desktop.yaml build
+
+# Run with Podman Compose
+podman compose -f containers/docker-compose.desktop.yaml run --rm builder
+
+# Or start the full stack
+podman compose -f containers/docker-compose.desktop.yaml up --build
+```
+
+#### Rootless Mode
+
+Podman can run in rootless mode by default, which is more secure:
+
+```shell
+# No need for sudo or root privileges
+podman build -t mages-desktop-builder -f containers/Dockerfile.desktop .
+podman run --rm -v $(pwd):/srv/app -w /srv/app mages-desktop-builder
+```
+
+#### Podman System Service (Optional)
+
+For better performance with rootless containers, you can enable the Podman socket:
+
+```shell
+# Start the Podman socket service (systemd)
+systemctl --user enable --now podman.socket
+
+# Now you can use podman without the daemon running
+podman info
+```
+
+#### Storage Configuration
+
+Podman uses different storage by default. For better performance with large builds:
+
+```shell
+# Configure storage (as root or with sudo)
+sudo podman info  # Check current storage location
+sudo mkdir -p /var/lib/containers/storage
+```
+
 ## Mages Web
 
 ### Usage
@@ -99,3 +179,46 @@ docker build \
 - Rust toolchain version is specified in `rust-toolchain.toml`
 - Build artifacts are cached between runs for faster rebuilds
 - The container includes all necessary dependencies for building native packages
+
+### Podman-Specific Notes
+
+When using Podman, keep in mind:
+
+1. **Volume Mounts**: Podman handles volume mounts slightly differently. Use absolute paths:
+   ```shell
+   podman run --rm \
+     -v $(pwd):/srv/app \
+     -w /srv/app \
+     mages-desktop-builder
+   ```
+
+2. **Build Cache**: Podman's build cache works the same as Docker's, so repeated builds will be faster.
+
+3. **Resource Limits**: Use `--memory` flag for resource limits:
+   ```shell
+   podman run --rm --memory=8g \
+     -v $(pwd):/srv/app \
+     -w /srv/app \
+     mages-desktop-builder
+   ```
+
+4. **Rootless Builds**: For large builds, you might need to increase the user namespace limits:
+   ```shell
+   # Check current limits
+   cat /proc/sys/user/max_user_namespaces
+   
+   # Temporarily increase (as root)
+   echo 28633 > /proc/sys/user/max_user_namespaces
+   
+   # Permanently increase (add to /etc/sysctl.conf)
+   echo "user.max_user_namespaces=28633" | sudo tee -a /etc/sysctl.conf
+   sudo sysctl -p
+   ```
+
+5. **SELinux**: On Fedora/RHEL/CentOS, you might need to add `:Z` to volume mounts:
+   ```shell
+   podman run --rm \
+     -v $(pwd):/srv/app:Z \
+     -w /srv/app \
+     mages-desktop-builder
+   ```
