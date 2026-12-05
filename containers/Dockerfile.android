@@ -75,19 +75,21 @@ RUN --mount=type=cache,target=/root/.cargo/registry \
   cargo install cargo-ndk@${CARGO_NDK_VERSION} --locked
 
 # Install Android SDK command-line tools
-RUN mkdir -p ${ANDROID_SDK_ROOT}/cmdline-tools/latest && \
+# Note: The zip file contains a cmdline-tools directory, so we extract it properly
+RUN mkdir -p ${ANDROID_SDK_ROOT}/cmdline-tools && \
   wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O /tmp/cmdline-tools.zip && \
-  unzip -q /tmp/cmdline-tools.zip -d ${ANDROID_SDK_ROOT}/cmdline-tools/latest && \
+  unzip -q /tmp/cmdline-tools.zip -d ${ANDROID_SDK_ROOT}/cmdline-tools && \
   rm /tmp/cmdline-tools.zip && \
-  # Set up SDK manager
-  ln -s ${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager ${ANDROID_SDK_ROOT}/cmdline-tools/sdkmanager && \
-  ln -s ${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/avdmanager ${ANDROID_SDK_ROOT}/cmdline-tools/avdmanager
+  # The zip extracts to cmdline-tools/cmdline-tools/bin, so we need to move files
+  mv ${ANDROID_SDK_ROOT}/cmdline-tools/cmdline-tools/* ${ANDROID_SDK_ROOT}/cmdline-tools/ && \
+  rmdir ${ANDROID_SDK_ROOT}/cmdline-tools/cmdline-tools
 
 # Accept Android licenses (non-interactive)
-RUN yes | ${ANDROID_SDK_ROOT}/cmdline-tools/sdkmanager --sdk_root=${ANDROID_SDK_ROOT} --licenses > /dev/null 2>&1
+# sdkmanager is now at ${ANDROID_SDK_ROOT}/cmdline-tools/bin/sdkmanager
+RUN yes | ${ANDROID_SDK_ROOT}/cmdline-tools/bin/sdkmanager --sdk_root=${ANDROID_SDK_ROOT} --licenses > /dev/null 2>&1
 
 # Install Android SDK packages
-RUN ${ANDROID_SDK_ROOT}/cmdline-tools/sdkmanager --sdk_root=${ANDROID_SDK_ROOT} \
+RUN ${ANDROID_SDK_ROOT}/cmdline-tools/bin/sdkmanager --sdk_root=${ANDROID_SDK_ROOT} \
   "platform-tools" \
   "platforms;android-${ANDROID_API}" \
   "build-tools;${ANDROID_BUILD_TOOLS}" \
@@ -95,7 +97,9 @@ RUN ${ANDROID_SDK_ROOT}/cmdline-tools/sdkmanager --sdk_root=${ANDROID_SDK_ROOT} 
   "emulator" \
   "patcher;v4" && \
   # Create symlink for NDK
-  ln -s ${ANDROID_SDK_ROOT}/ndk/${ANDROID_NDK_VERSION} ${ANDROID_NDK_HOME}
+  ln -s ${ANDROID_SDK_ROOT}/ndk/${ANDROID_NDK_VERSION} ${ANDROID_NDK_HOME} && \
+  # Also create a cmdline-tools/latest symlink for compatibility
+  ln -s ${ANDROID_SDK_ROOT}/cmdline-tools ${ANDROID_SDK_ROOT}/cmdline-tools/latest
 
 # Copy the project source
 COPY [".", "${WORKDIR}"]
