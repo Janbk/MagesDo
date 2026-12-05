@@ -222,3 +222,197 @@ When using Podman, keep in mind:
      -w /srv/app \
      mages-desktop-builder
    ```
+
+## Mages Android APK
+
+### Building Android APK with Containers
+
+Yes, you can build Android APKs with Podman! The container includes:
+- Java 21 (required for Android builds)
+- Android SDK with platforms, build-tools, and NDK
+- Rust toolchain with Android targets
+- cargo-ndk for building Rust code for Android
+- Gradle for building the APK
+
+### Build with Docker/Podman
+
+```shell
+# Build the container (this will download Android SDK, NDK, etc.)
+docker build -t mages-android-builder -f containers/Dockerfile.android .
+
+# Run the build (creates debug APK - no signing required)
+docker run --rm \
+  -v $(pwd):/srv/app \
+  -w /srv/app \
+  mages-android-builder
+
+# APK will be in: androidApp/build/outputs/apk/debug/mages-debug.apk
+```
+
+### Build with Docker Compose
+
+```shell
+# Build and run
+docker compose -f containers/docker-compose.android.yaml build
+docker compose -f containers/docker-compose.android.yaml run --rm builder
+
+# Access built APKs in: androidApp/build/outputs/apk/debug/
+```
+
+### Build with Podman
+
+```shell
+# Build the container
+podman build -t mages-android-builder -f containers/Dockerfile.android .
+
+# Run the build
+podman run --rm \
+  -v $(pwd):/srv/app \
+  -w /srv/app \
+  mages-android-builder
+```
+
+### Build with Podman Compose
+
+```shell
+# Build and run
+podman compose -f containers/docker-compose.android.yaml build
+podman compose -f containers/docker-compose.android.yaml run --rm builder
+```
+
+### Build Output
+
+The build creates the following files:
+- `androidApp/build/outputs/apk/debug/mages-debug.apk` - Debug APK (unsigned)
+- Universal APK (if splits are enabled)
+- Per-ABI APKs (arm64-v8a, armeabi-v7a, x86_64, x86)
+
+### Release Builds (Signed APKs)
+
+For release builds, you need a signing keystore. You can:
+
+1. **Mount your keystore file**:
+   ```shell
+   docker run --rm \
+     -v $(pwd):/srv/app \
+     -v /path/to/your.keystore:/srv/app/release.keystore:ro \
+     -w /srv/app \
+     -e KEYSTORE_PATH=/srv/app/release.keystore \
+     -e STORE_PASSWORD=yourpassword \
+     -e KEY_ALIAS=youralias \
+     -e KEY_PASSWORD=yourkeypassword \
+     mages-android-builder-release
+   ```
+
+2. **Use Docker Compose with environment variables**:
+   ```yaml
+   # In docker-compose.override.yaml
+   services:
+     release-builder:
+       build:
+         context: .
+         dockerfile: containers/Dockerfile.android
+       volumes:
+         - .:/srv/app
+         - ./release.keystore:/srv/app/release.keystore:ro
+       environment:
+         - KEYSTORE_PATH=/srv/app/release.keystore
+         - STORE_PASSWORD=${STORE_PASSWORD}
+         - KEY_ALIAS=${KEY_ALIAS}
+         - KEY_PASSWORD=${KEY_PASSWORD}
+       command: ./gradlew :androidApp:assembleRelease --no-daemon
+   ```
+
+### Requirements
+
+- **Docker/Podman**: 20.10+
+- **RAM**: 12GB+ recommended (Android SDK + NDK + build cache)
+- **Disk Space**: 20GB+ (Android SDK alone is ~10GB)
+- **Build Time**: 30-60 minutes for first build, faster for subsequent builds
+
+### Podman-Specific Notes for Android
+
+1. **User Namespaces**: Android builds require many user namespaces. On Fedora/RHEL:
+   ```shell
+   # Increase user namespace limit
+   echo "user.max_user_namespaces=28633" | sudo tee -a /etc/sysctl.conf
+   sudo sysctl -p
+   ```
+
+2. **SELinux**: On Fedora/RHEL/CentOS, add `:Z` to volume mounts:
+   ```shell
+   podman run --rm \
+     -v $(pwd):/srv/app:Z \
+     -w /srv/app \
+     mages-android-builder
+   ```
+
+3. **KVM**: If you want to run Android emulators in the container, you need to pass through KVM:
+   ```shell
+   podman run --rm \
+     --device /dev/kvm \
+     -v $(pwd):/srv/app \
+     -w /srv/app \
+     mages-android-builder
+   ```
+
+4. **USB Devices**: To connect to physical Android devices for testing:
+   ```shell
+   # Find your device
+   lsusb
+   
+   # Pass through USB device (replace with your device IDs)
+   podman run --rm \
+     --device /dev/bus/usb/001/002 \
+     -v $(pwd):/srv/app \
+     -w /srv/app \
+     mages-android-builder
+   ```
+
+### Customization
+
+You can customize the Android build by setting build arguments:
+
+```shell
+docker build \
+  --build-arg ANDROID_API=34 \
+  --build-arg ANDROID_BUILD_TOOLS=34.0.0 \
+  --build-arg ANDROID_NDK_VERSION=26.2.11394342 \
+  --build-arg CARGO_NDK_VERSION=4.0.0 \
+  -t mages-android-builder \
+  -f containers/Dockerfile.android .
+```
+
+### Troubleshooting
+
+1. **Out of Memory**: Increase Docker/Podman memory limit to at least 12GB
+2. **Build Cache**: First build takes a while. Subsequent builds are much faster
+3. **Android Licenses**: If you see license acceptance prompts, run:
+   ```shell
+   yes | sdkmanager --licenses
+   ```
+4. **NDK Download**: NDK download can take a while depending on your internet connection
+
+### Performance Tips
+
+1. **Use Build Cache**: The Dockerfile uses `--mount=type=cache` for Gradle and Cargo caches
+2. **Volume Mounts**: Mounting the project directory allows for faster iterative builds
+3. **Multi-stage Build**: The final image is small, only containing the built APK
+4. **Parallel Builds**: Gradle will automatically use parallel builds
+
+### Alternative: Use GitHub Actions
+
+For CI/CD builds, consider using GitHub Actions with the existing workflow:
+- [`.github/workflows/release-android.yml`](../.github/workflows/release-android.yml)
+- This workflow handles signing, version bumping, and release creation
+
+### Summary
+
+| Task | Docker Command | Podman Command |
+|------|---------------|---------------|
+| Build container | `docker build -t mages-android-builder -f containers/Dockerfile.android .` | `podman build -t mages-android-builder -f containers/Dockerfile.android .` |
+| Build APK | `docker run --rm -v $(pwd):/srv/app -w /srv/app mages-android-builder` | `podman run --rm -v $(pwd):/srv/app -w /srv/app mages-android-builder` |
+| Compose build | `docker compose -f containers/docker-compose.android.yaml build` | `podman compose -f containers/docker-compose.android.yaml build` |
+| Compose run | `docker compose -f containers/docker-compose.android.yaml run --rm builder` | `podman compose -f containers/docker-compose.android.yaml run --rm builder` |
+
+**Yes, you can absolutely build APKs with Podman!** 🎉
