@@ -1,0 +1,155 @@
+# syntax=docker/dockerfile:1
+# Dockerfile for building Mages Android APK
+# 
+# This container builds the Android APK using Gradle
+# 
+# Works with both Docker and Podman
+# 
+# Usage:
+#   docker build -t mages-android-builder -f containers/Dockerfile.android .
+#   docker run --rm -v $(pwd):/srv/app -w /srv/app mages-android-builder
+
+# ============================================================================
+# Stage 1: Builder with Android SDK, NDK, Java, Rust
+# ============================================================================
+
+# Use a base image with Java 21 (required for Android)
+FROM docker.io/eclipse-temurin:21-jdk AS builder
+
+# Android build environment variables
+ARG ANDROID_API=37.2
+ARG ANDROID_BUILD_TOOLS=37.0.0
+ARG ANDROID_NDK_VERSION=29.0.14206865
+ARG CARGO_NDK_VERSION=4.1.2
+ARG GRADLE_USER_HOME=/root/.gradle
+
+# Set up working directory
+WORKDIR /srv/app
+
+# Install system dependencies
+RUN apt-get update && \
+  apt-get --assume-yes --no-install-recommends install \
+    # Android build dependencies
+    ca-certificates \
+    curl \
+    gcc \
+    g++ \
+    libc6-dev \
+    libstdc++6 \
+    make \
+    pkg-config \
+    python3 \
+    unzip \
+    zip \
+    zlib1g-dev \
+    libncurses5-dev \
+    xz-utils \
+    # For Rust
+    rustup \
+    # For Android SDK
+    wget \
+    tar \
+    # Cleanup
+    && rm -rf /var/lib/apt/lists/*
+
+# Set up environment
+ENV PATH="/root/.cargo/bin:${PATH}" \
+  ANDROID_SDK_ROOT=/opt/android-sdk \
+  ANDROID_NDK_HOME=/opt/android-sdk/ndk/${ANDROID_NDK_VERSION} \
+  ANDROID_HOME=/opt/android-sdk \
+  JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
+
+# Install Rust toolchain
+COPY ["rust-toolchain.toml", "./rust-toolchain.toml"]
+RUN \
+  rustup default "$(awk -F'"' '/^channel/ { print $2; exit }' rust-toolchain.toml)" && \
+  rustup target add \
+    aarch64-linux-android \
+    armv7-linux-androideabi \
+    x86_64-linux-android \
+    i686-linux-android
+
+# Install cargo-ndk
+RUN --mount=type=cache,target=/root/.cargo/registry \
+  --mount=type=cache,target=/root/.cargo/git \
+  cargo install cargo-ndk@${CARGO_NDK_VERSION} --locked
+
+# Install Android SDK command-line tools
+RUN mkdir -p ${ANDROID_SDK_ROOT}/cmdline-tools/latest && \
+  wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O /tmp/cmdline-tools.zip && \
+  unzip -q /tmp/cmdline-tools.zip -d ${ANDROID_SDK_ROOT}/cmdline-tools/latest && \
+  rm /tmp/cmdline-tools.zip && \
+  # Set up SDK manager
+  ln -s ${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager ${ANDROID_SDK_ROOT}/cmdline-tools/sdkmanager && \
+  ln -s ${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/avdmanager ${ANDROID_SDK_ROOT}/cmdline-tools/avdmanager
+
+# Accept Android licenses (non-interactive)
+RUN yes | ${ANDROID_SDK_ROOT}/cmdline-tools/sdkmanager --sdk_root=${ANDROID_SDK_ROOT} --licenses > /dev/null 2>&1
+
+# Install Android SDK packages
+RUN ${ANDROID_SDK_ROOT}/cmdline-tools/sdkmanager --sdk_root=${ANDROID_SDK_ROOT} \
+  "platform-tools" \
+  "platforms;android-${ANDROID_API}" \
+  "build-tools;${ANDROID_BUILD_TOOLS}" \
+  "ndk;${ANDROID_NDK_VERSION}" \
+  "emulator" \
+  "patcher;v4" && \
+  # Create symlink for NDK
+  ln -s ${ANDROID_SDK_ROOT}/ndk/${ANDROID_NDK_VERSION} ${ANDROID_NDK_HOME}
+
+# Copy the project source
+COPY [".", "${WORKDIR}"]
+
+# Build the Android APK
+# Note: This builds an unsigned debug APK. For release builds, you need a keystore.
+RUN --mount=type=cache,target=${GRADLE_USER_HOME} \
+  --mount=type=cache,target=/root/.cargo/registry \
+  --mount=type=cache,target=/root/.cargo/git \
+  --mount=type=cache,target=${WORKDIR}/androidApp/build \
+  ./gradlew :androidApp:assembleDebug --no-daemon --stacktrace
+
+# ============================================================================
+# Stage 2: Runtime image with built APK
+# ============================================================================
+
+FROM docker.io/alpine:3.24 AS runtime
+
+ARG app_dir=/srv/app
+ARG port=8080
+ARG user=mages
+
+# Install lighttpd for serving files
+RUN apk add --no-cache lighttpd
+
+# Create user
+RUN adduser -D -H "${user}" "${user}"
+
+# Copy built APKs from builder
+COPY --from=builder \
+  ["${WORKDIR}/androidApp/build/outputs/apk/debug", "${app_dir}/apk"]
+
+WORKDIR ${app_dir}
+EXPOSE ${port}
+
+# Configure lighttpd
+RUN { \
+  printf 'index-file.names = ( "index.html" )\n' && \
+  printf 'mimetype.assign = (\n' && \
+  printf '  ".apk"   => "application/vnd.android.package-archive",\n' && \
+  printf '  ".html"  => "text/html",\n' && \
+  printf '  ".txt"   => "text/plain",\n' && \
+  printf '  ""       => "application/octet-stream"\n' && \
+  printf ')\n' && \
+  printf 'server.document-root = "/srv/app"\n' && \
+  printf 'server.port = %d\n' "${port}" && \
+  printf 'server.username = "%s"\n' "${user}" && \
+  printf 'server.groupname = "%s"\n' "${user}" && \
+  printf 'static-file.exclude-extensions ' && \
+  printf '= ( ".fcgi", ".php", ".rb", "~", ".inc" )\n'; \
+} >/etc/lighttpd/lighttpd.conf
+
+USER ${user}
+WORKDIR ${app_dir}
+
+ENTRYPOINT ["/usr/sbin/lighttpd"]
+CMD ["-D", "-f", "/etc/lighttpd/lighttpd.conf"]
