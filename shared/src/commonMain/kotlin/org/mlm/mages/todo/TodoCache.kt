@@ -1,0 +1,90 @@
+package org.mlm.mages.todo
+
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/**
+ * Simple in-memory cache for todo rooms.
+ * This provides offline support and faster access to todo data.
+ */
+class TodoCache {
+    private val mutex = Mutex()
+    private val cache = mutableMapOf<String, TodoRoom>()
+    private var lastSyncTimestamp: Long = 0
+
+    /**
+     * Save a todo room to cache
+     */
+    suspend fun save(room: TodoRoom) {
+        mutex.withLock {
+            cache[room.roomId] = room
+            lastSyncTimestamp = System.currentTimeMillis()
+        }
+    }
+
+    /**
+     * Save multiple todo rooms to cache
+     */
+    suspend fun saveAll(rooms: List<TodoRoom>) {
+        mutex.withLock {
+            rooms.forEach { room ->
+                cache[room.roomId] = room
+            }
+            lastSyncTimestamp = System.currentTimeMillis()
+        }
+    }
+
+    /**
+     * Get a todo room from cache
+     */
+    suspend fun get(roomId: String): TodoRoom? {
+        mutex.withLock {
+            cache[roomId]
+        }
+    }
+
+    /**
+     * Get all todo rooms from cache
+     */
+    suspend fun getAll(): List<TodoRoom> {
+        mutex.withLock {
+            cache.values.toList()
+        }
+    }
+
+    /**
+     * Remove a todo room from cache
+     */
+    suspend fun remove(roomId: String) {
+        mutex.withLock {
+            cache.remove(roomId)
+        }
+    }
+
+    /**
+     * Clear all cached data
+     */
+    suspend fun clear() {
+        mutex.withLock {
+            cache.clear()
+        }
+    }
+
+    /**
+     * Get the timestamp of the last sync
+     */
+    suspend fun getLastSyncTimestamp(): Long {
+        mutex.withLock {
+            lastSyncTimestamp
+        }
+    }
+
+    /**
+     * Check if cache is stale (older than 5 minutes)
+     */
+    suspend fun isStale(): Boolean {
+        val lastSync = getLastSyncTimestamp()
+        val now = System.currentTimeMillis()
+        return (now - lastSync) > 300000 // 5 minutes
+    }
+}
