@@ -1598,6 +1598,9 @@
     <string name="when_a_room_is_upgraded_to_a_new_version">When a room is upgraded to a new version</string>
     <string name="when_someone_mentions_you_by_name">When someone mentions you by name</string>
     <string name="when_someone_uses_at_room">When someone uses @room</string>
+    <string name="todo_notification">Todo list updated</string>
+    <string name="todo_notifications">Todo lists</string>
+    <string name="notify_for_todo_list_changes">Get notified when todo lists are created or modified</string>
     <string name="who_can_change_what">Who can change what</string>
     <string name="who_can_join">Who can join</string>
     <string name="why_are_you_reporting_this">Why are you reporting this?</string>
