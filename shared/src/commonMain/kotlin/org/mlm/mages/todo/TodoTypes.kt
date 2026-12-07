@@ -55,12 +55,22 @@ data class TodoRoom(
     val todos: List<TodoItem> = emptyList(),
 )
 
+// Sync status for UI
+enum class SyncStatus {
+    ONLINE,      // Connected and synced
+    OFFLINE,     // No internet connection
+    SYNCING,     // Currently syncing
+    CACHED,      // Showing cached data
+}
+
 // UI state for todo list
 sealed class TodoScreenState {
     object Loading : TodoScreenState()
     data class Content(
         val rooms: List<TodoRoom>,
         val selectedRoom: TodoRoom? = null,
+        val syncStatus: SyncStatus = SyncStatus.ONLINE,
+        val isFromCache: Boolean = false,
     ) : TodoScreenState()
     data class Error(val message: String) : TodoScreenState()
 }
@@ -75,4 +85,4 @@ sealed class TodoEvent {
     data class EditTodo(val roomId: String, val itemId: String, val newText: String) : TodoEvent()
     data class LoadTodos(val roomId: String) : TodoEvent()
     object Refresh : TodoEvent()
-}
+    object ManualRefresh : TodoEvent()

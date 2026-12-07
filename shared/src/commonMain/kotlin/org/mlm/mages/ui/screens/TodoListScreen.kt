@@ -21,6 +21,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.tooltip
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.painter.Painter
 import mages.shared.generated.resources.*
 import org.jetbrains.compose.resources.painterResource
 import androidx.compose.material3.Button
@@ -39,6 +43,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
@@ -56,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import org.mlm.mages.todo.SyncStatus
 import org.mlm.mages.todo.TodoEvent
 import org.mlm.mages.todo.TodoItem
 import org.mlm.mages.todo.TodoRoom
@@ -103,12 +111,59 @@ fun TodoListScreen(
                     }
                 },
                 actions = {
+                    // Sync status indicator
+                    when (state) {
+                        is TodoScreenState.Content -> {
+                            val syncIcon = when (state.syncStatus) {
+                                SyncStatus.ONLINE -> painterResource(Res.drawable.ic_cloud)
+                                SyncStatus.OFFLINE -> painterResource(Res.drawable.ic_cloud_off)
+                                SyncStatus.SYNCING -> painterResource(Res.drawable.ic_sync)
+                                SyncStatus.CACHED -> painterResource(Res.drawable.ic_download)
+                            }
+                            val syncColor = when (state.syncStatus) {
+                                SyncStatus.ONLINE -> MaterialTheme.colorScheme.primary
+                                SyncStatus.OFFLINE -> MaterialTheme.colorScheme.error
+                                SyncStatus.SYNCING -> MaterialTheme.colorScheme.secondary
+                                SyncStatus.CACHED -> MaterialTheme.colorScheme.tertiary
+                            }
+                            
+                            // Always show sync status indicator with tooltip
+                            val tooltipState = rememberTooltipState()
+                            TooltipBox(
+                                positionProvider = TooltipDefaults.rememberRichTooltipPositionProvider(),
+                                tooltip = { Text(state.syncStatus.name) },
+                                state = tooltipState
+                            ) {
+                                Icon(
+                                    painter = syncIcon,
+                                    contentDescription = "${state.syncStatus.name}",
+                                    tint = syncColor,
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .clickable { tooltipState.show() }
+                                )
+                            }
+                        }
+                        else -> {}
+                    }
+                    
+                    // Manual refresh button
+                    IconButton(
+                        onClick = { onEvent(TodoEvent.ManualRefresh) }
+                    ) {
+                        Icon(
+                            painter = painterResource(Res.drawable.ic_refresh),
+                            contentDescription = "Refresh"
+                        )
+                    }
+                    
+                    // Menu
                     IconButton(
                         onClick = { onEvent(TodoEvent.Refresh) }
                     ) {
                         Icon(
                             painter = painterResource(Res.drawable.ic_more_vert),
-                            contentDescription = "Refresh"
+                            contentDescription = "Menu"
                         )
                     }
                 }

@@ -1,35 +1,138 @@
 package org.mlm.mages.todo
 
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import org.mlm.mages.MatrixService
+import org.mlm.mages.matrix.MatrixPort
 import org.mlm.mages.ui.viewmodel.BaseViewModel
 
 class TodoViewModel(
     private val service: MatrixService,
 ) : BaseViewModel<TodoScreenState>(TodoScreenState.Loading) {
     
-    private val cache = TodoCache()
+    // Try to use persistent cache, fall back to in-memory cache
+    private val cache: TodoCache
     
-    // Auto-refresh job
-    private var autoRefreshJob = launch {
-        startAutoRefresh()
-    }
+    // Sync status observation
+    private var syncObserverJob: Job? = null
+    
+    // Track if we're currently syncing
+    private var isSyncing = false
 
     init {
+        // Initialize cache
+        cache = try {
+            val persistentCache = TodoPersistentCache()
+            // Initialize in a non-blocking way
+            launch {
+                runCatching { persistentCache.init() }
+            }
+            persistentCache
+        } catch (e: Exception) {
+            // Fall back to in-memory cache
+            TodoCache()
+        }
+        
+        // Start observing Matrix sync status
+        startSyncObserver()
+        
+        // Initial load
         loadTodoRooms()
     }
 
-    /// Start auto-refresh for todo rooms (polling every 30 seconds)
-    private suspend fun startAutoRefresh() {
-        while (true) {
-            delay(30000) // 30 seconds
-            loadTodoRooms()
+    /// Start observing Matrix sync status to trigger refreshes
+    private fun startSyncObserver() {
+        syncObserverJob = launch {
+            service.syncStatus.collect { syncStatus ->
+                handleSyncStatusChange(syncStatus)
+            }
+        }
+    }
+
+    /// Handle changes in Matrix sync status
+    private suspend fun handleSyncStatusChange(syncStatus: MatrixPort.SyncStatus?) {
+        when (syncStatus?.phase) {
+            MatrixPort.SyncPhase.Idle -> {
+                // Sync completed, refresh todo rooms
+                if (isSyncing) {
+                    isSyncing = false
+                    refreshAfterSync()
+                }
+            }
+            MatrixPort.SyncPhase.Running -> {
+                // Sync is running
+                isSyncing = true
+                _state.update { currentState ->
+                    when (currentState) {
+                        is TodoScreenState.Content -> currentState.copy(syncStatus = SyncStatus.SYNCING)
+                        else -> currentState
+                    }
+                }
+            }
+            MatrixPort.SyncPhase.BackingOff, MatrixPort.SyncPhase.Error -> {
+                // Sync error, try to use cache
+                isSyncing = false
+                if (_state.value !is TodoScreenState.Content || 
+                    (_state.value as? TodoScreenState.Content)?.isFromCache != true) {
+                    loadFromCache()
+                }
+            }
+            null -> {
+                // Not syncing, might be offline
+                if (!isSyncing) {
+                    // Check if we have cached data
+                    val cachedRooms = cache.getAll()
+                    if (cachedRooms.isNotEmpty()) {
+                        _state.update { currentState ->
+                            when (currentState) {
+                                is TodoScreenState.Content -> currentState.copy(
+                                    syncStatus = SyncStatus.OFFLINE,
+                                    isFromCache = true
+                                )
+                                else -> TodoScreenState.Content(
+                                    rooms = cachedRooms,
+                                    selectedRoom = cachedRooms.firstOrNull(),
+                                    syncStatus = SyncStatus.OFFLINE,
+                                    isFromCache = true,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Refresh todo rooms after sync completes
+    private suspend fun refreshAfterSync() {
+        try {
+            val rooms = service.port.getTodoRooms()
+            cache.saveAll(rooms)
+            
+            val selectedRoom = when (val currentState = _state.value) {
+                is TodoScreenState.Content -> currentState.selectedRoom
+                else -> rooms.firstOrNull()
+            }
+            
+            _state.update {
+                TodoScreenState.Content(
+                    rooms = rooms,
+                    selectedRoom = selectedRoom,
+                    syncStatus = SyncStatus.ONLINE,
+                    isFromCache = false,
+                )
+            }
+        } catch (e: Exception) {
+            // If refresh fails, check cache
+            loadFromCache()
         }
     }
 
     override fun onCleared() {
-        autoRefreshJob.cancel()
+        syncObserverJob?.cancel()
         super.onCleared()
     }
 
@@ -43,6 +146,58 @@ class TodoViewModel(
             is TodoEvent.EditTodo -> editTodoItem(event.roomId, event.itemId, event.newText)
             is TodoEvent.LoadTodos -> loadRoomTodos(event.roomId)
             TodoEvent.Refresh -> loadTodoRooms()
+            TodoEvent.ManualRefresh -> manualRefresh()
+        }
+    }
+
+    /// Manual refresh triggered by user
+    private fun manualRefresh() {
+        launch {
+            // Set syncing status
+            _state.update { currentState ->
+                when (currentState) {
+                    is TodoScreenState.Content -> currentState.copy(syncStatus = SyncStatus.SYNCING)
+                    else -> currentState
+                }
+            }
+            
+            // Trigger a Matrix sync and wait for it to complete
+            try {
+                // Start supervised sync if not already running
+                service.startSupervisedSync()
+                
+                // Wait a bit for sync to start, then refresh
+                delay(1000)
+                
+                // Force refresh from network
+                val rooms = service.port.getTodoRooms()
+                cache.saveAll(rooms)
+                
+                val selectedRoom = when (val currentState = _state.value) {
+                    is TodoScreenState.Content -> currentState.selectedRoom
+                    else -> rooms.firstOrNull()
+                }
+                
+                _state.update {
+                    TodoScreenState.Content(
+                        rooms = rooms,
+                        selectedRoom = selectedRoom,
+                        syncStatus = SyncStatus.ONLINE,
+                        isFromCache = false,
+                    )
+                }
+            } catch (e: Exception) {
+                // Show error but keep current data
+                _state.update { currentState ->
+                    when (currentState) {
+                        is TodoScreenState.Content -> currentState.copy(
+                            syncStatus = SyncStatus.OFFLINE,
+                            isFromCache = true
+                        )
+                        else -> currentState
+                    }
+                }
+            }
         }
     }
 
@@ -61,7 +216,9 @@ class TodoViewModel(
                 _state.update {
                     TodoScreenState.Content(
                         rooms = rooms,
-                        selectedRoom = selectedRoom
+                        selectedRoom = selectedRoom,
+                        syncStatus = SyncStatus.ONLINE,
+                        isFromCache = false,
                     )
                 }
             } catch (e: Exception) {
@@ -82,7 +239,9 @@ class TodoViewModel(
             _state.update {
                 TodoScreenState.Content(
                     rooms = cachedRooms,
-                    selectedRoom = selectedRoom
+                    selectedRoom = selectedRoom,
+                    syncStatus = SyncStatus.OFFLINE,
+                    isFromCache = true,
                 )
             }
         } else {
@@ -127,7 +286,9 @@ class TodoViewModel(
                             }
                             currentState.copy(
                                 rooms = updatedRooms,
-                                selectedRoom = room
+                                selectedRoom = room,
+                                syncStatus = SyncStatus.ONLINE,
+                                isFromCache = false,
                             )
                         }
                         else -> currentState
@@ -145,7 +306,9 @@ class TodoViewModel(
                                 }
                                 currentState.copy(
                                     rooms = updatedRooms,
-                                    selectedRoom = cachedRoom
+                                    selectedRoom = cachedRoom,
+                                    syncStatus = SyncStatus.OFFLINE,
+                                    isFromCache = true,
                                 )
                             }
                             else -> currentState
