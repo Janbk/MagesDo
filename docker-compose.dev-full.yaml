@@ -1,0 +1,118 @@
+version: '3.8'
+
+# Comprehensive development environment for Mages
+# Includes: Matrix test server, Web app, Build tools
+# Usage:
+#   podman compose -f docker-compose.dev-full.yaml up -d
+#   Access Mages Web at: http://localhost:8080
+#   Access Matrix server at: http://localhost:8008
+#
+# To rebuild:
+#   podman compose -f docker-compose.dev-full.yaml build --no-cache
+#   podman compose -f docker-compose.dev-full.yaml up -d --force-recreate
+
+services:
+  # Matrix Test Server (Continuwuity)
+  matrix-server:
+    image: ghcr.io/continuwuity/continuwuity:latest
+    container_name: mages-matrix-server
+    ports:
+      - "8008:8008"  # Matrix server port
+    volumes:
+      - matrix-server-data:/data
+      - ./continuwuity-config.toml:/config.toml:ro
+    environment:
+      - CONTINUWUITY_CONFIG=/config.toml
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8008/_matrix/key/v2/server"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - mages-dev-network
+
+  # Mages Web Development Server
+  web-dev:
+    build:
+      context: .
+      dockerfile: containers/Dockerfile
+      args:
+        - TARGET=web
+    container_name: mages-web-dev
+    ports:
+      - "8080:8080"  # Web app port
+    volumes:
+      - ./:/srv/app:Z
+      - /srv/app/webApp/build
+      - /srv/app/shared/build
+      - /srv/app/rust/target
+    environment:
+      - NODE_ENV=development
+      - MATRIX_SERVER=http://matrix-server:8008
+    depends_on:
+      matrix-server:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - mages-dev-network
+
+  # Build Container for Linux Desktop
+  build-desktop:
+    build:
+      context: .
+      dockerfile: containers/Dockerfile.desktop
+    container_name: mages-build-desktop
+    volumes:
+      - ./:/srv/app:Z
+      - /srv/app/desktopApp/build
+      - /srv/app/shared/build
+      - /srv/app/rust/target
+    environment:
+      - BUILD_TARGET=desktop
+    profiles:
+      - build
+    networks:
+      - mages-dev-network
+
+  # Build Container for Android
+  build-android:
+    build:
+      context: .
+      dockerfile: containers/Dockerfile.android
+    container_name: mages-build-android
+    volumes:
+      - ./:/srv/app:Z
+      - /srv/app/androidApp/build
+      - /srv/app/shared/build
+      - /srv/app/rust/target
+    environment:
+      - BUILD_TARGET=android
+    profiles:
+      - build
+    networks:
+      - mages-dev-network
+
+  # Reverse Proxy (Optional) - for accessing both services
+  proxy:
+    image: docker.io/library/nginx:alpine
+    container_name: mages-proxy
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - web-dev
+      - matrix-server
+    profiles:
+      - proxy
+    networks:
+      - mages-dev-network
+
+volumes:
+  matrix-server-data:
+  
+networks:
+  mages-dev-network:
+    driver: bridge
