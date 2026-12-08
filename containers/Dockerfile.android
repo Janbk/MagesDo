@@ -14,7 +14,7 @@
 # ============================================================================
 
 # Use a base image with Java 21 (required for Android)
-FROM docker.io/eclipse-temurin:21-jdk AS builder
+FROM docker.io/eclipse-temurin:25-jdk AS builder
 
 # Android build environment variables
 ARG ANDROID_API=37.2
@@ -57,7 +57,7 @@ ENV PATH="/root/.cargo/bin:${PATH}" \
   ANDROID_SDK_ROOT=/opt/android-sdk \
   ANDROID_NDK_HOME=/opt/android-sdk/ndk/${ANDROID_NDK_VERSION} \
   ANDROID_HOME=/opt/android-sdk \
-  JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
+  JAVA_HOME=/opt/java/openjdk
 
 # Install Rust toolchain
 COPY ["rust-toolchain.toml", "./rust-toolchain.toml"]
@@ -86,7 +86,7 @@ RUN mkdir -p ${ANDROID_SDK_ROOT}/cmdline-tools && \
 
 # Accept Android licenses (non-interactive)
 # sdkmanager is now at ${ANDROID_SDK_ROOT}/cmdline-tools/bin/sdkmanager
-RUN yes | ${ANDROID_SDK_ROOT}/cmdline-tools/bin/sdkmanager --sdk_root=${ANDROID_SDK_ROOT} --licenses > /dev/null 2>&1
+RUN yes | ${ANDROID_SDK_ROOT}/cmdline-tools/bin/sdkmanager --sdk_root=${ANDROID_SDK_ROOT} --licenses
 
 # Install Android SDK packages
 RUN ${ANDROID_SDK_ROOT}/cmdline-tools/bin/sdkmanager --sdk_root=${ANDROID_SDK_ROOT} \
@@ -94,8 +94,7 @@ RUN ${ANDROID_SDK_ROOT}/cmdline-tools/bin/sdkmanager --sdk_root=${ANDROID_SDK_RO
   "platforms;android-${ANDROID_API}" \
   "build-tools;${ANDROID_BUILD_TOOLS}" \
   "ndk;${ANDROID_NDK_VERSION}" \
-  "emulator" \
-  "patcher;v4" && \
+  "emulator" && \
   # Create symlink for NDK
   ln -s ${ANDROID_SDK_ROOT}/ndk/${ANDROID_NDK_VERSION} ${ANDROID_NDK_HOME} && \
   # Also create a cmdline-tools/latest symlink for compatibility
@@ -130,7 +129,7 @@ RUN adduser -D -H "${user}" "${user}"
 
 # Copy built APKs from builder
 COPY --from=builder \
-  ["${WORKDIR}/androidApp/build/outputs/apk/debug", "${app_dir}/apk"]
+  ["${app_dir}/androidApp/build/outputs/apk/debug", "${app_dir}/apk"]
 
 WORKDIR ${app_dir}
 EXPOSE ${port}
