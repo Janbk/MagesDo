@@ -317,8 +317,19 @@ pub async fn get_todo_rooms(
     for room in joined_rooms {
         let room_id = room.room_id().to_string();
 
-        // Check if this room has todo list metadata
-        if let Ok(Some(_metadata)) = get_todo_list_metadata(sdk, &room_id).await {
+        // A room counts as a todo list if it has the custom.todo.list metadata
+        // event, or (fallback) its topic contains the "#todo" marker so that
+        // rooms created manually in the room UI are picked up too.
+        let has_metadata = matches!(
+            get_todo_list_metadata(sdk, &room_id).await,
+            Ok(Some(_))
+        );
+        let topic_marks_todo = room
+            .topic()
+            .map(|t| t.contains("#todo"))
+            .unwrap_or(false);
+
+        if has_metadata || topic_marks_todo {
             if let Ok(todo_room) = load_todo_room(sdk, &room_id).await {
                 todo_rooms.push(todo_room);
             }
