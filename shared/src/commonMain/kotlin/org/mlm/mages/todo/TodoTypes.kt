@@ -86,3 +86,4 @@ sealed class TodoEvent {
     data class LoadTodos(val roomId: String) : TodoEvent()
     object Refresh : TodoEvent()
     object ManualRefresh : TodoEvent()
+}

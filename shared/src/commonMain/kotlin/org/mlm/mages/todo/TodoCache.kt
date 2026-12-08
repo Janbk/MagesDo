@@ -7,15 +7,15 @@ import kotlinx.coroutines.sync.withLock
  * Simple in-memory cache for todo rooms.
  * This provides offline support and faster access to todo data.
  */
-class TodoCache {
-    private val mutex = Mutex()
-    private val cache = mutableMapOf<String, TodoRoom>()
-    private var lastSyncTimestamp: Long = 0
+open class TodoCache {
+    protected val mutex = Mutex()
+    protected val cache = mutableMapOf<String, TodoRoom>()
+    protected var lastSyncTimestamp: Long = 0
 
     /**
      * Save a todo room to cache
      */
-    suspend fun save(room: TodoRoom) {
+    open suspend fun save(room: TodoRoom) {
         mutex.withLock {
             cache[room.roomId] = room
             lastSyncTimestamp = System.currentTimeMillis()
@@ -25,7 +25,7 @@ class TodoCache {
     /**
      * Save multiple todo rooms to cache
      */
-    suspend fun saveAll(rooms: List<TodoRoom>) {
+    open suspend fun saveAll(rooms: List<TodoRoom>) {
         mutex.withLock {
             rooms.forEach { room ->
                 cache[room.roomId] = room
@@ -38,7 +38,7 @@ class TodoCache {
      * Get a todo room from cache
      */
     suspend fun get(roomId: String): TodoRoom? {
-        mutex.withLock {
+        return mutex.withLock {
             cache[roomId]
         }
     }
@@ -47,7 +47,7 @@ class TodoCache {
      * Get all todo rooms from cache
      */
     suspend fun getAll(): List<TodoRoom> {
-        mutex.withLock {
+        return mutex.withLock {
             cache.values.toList()
         }
     }
@@ -55,7 +55,7 @@ class TodoCache {
     /**
      * Remove a todo room from cache
      */
-    suspend fun remove(roomId: String) {
+    open suspend fun remove(roomId: String) {
         mutex.withLock {
             cache.remove(roomId)
         }
@@ -64,7 +64,7 @@ class TodoCache {
     /**
      * Clear all cached data
      */
-    suspend fun clear() {
+    open suspend fun clear() {
         mutex.withLock {
             cache.clear()
         }
@@ -74,7 +74,7 @@ class TodoCache {
      * Get the timestamp of the last sync
      */
     suspend fun getLastSyncTimestamp(): Long {
-        mutex.withLock {
+        return mutex.withLock {
             lastSyncTimestamp
         }
     }
