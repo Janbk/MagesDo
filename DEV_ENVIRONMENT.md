@@ -377,3 +377,117 @@ You now have a **complete development environment** for Mages with:
 - ✅ Easy setup and teardown
 
 **Happy developing!** 🚀
+
+## 🧪 Running Tests with Playwright
+
+Mages now includes **Playwright** for end-to-end testing of the Todo list functionality.
+
+### Test Files Created
+
+| File | Purpose |
+|------|---------|
+| `package.json` | Node.js dependencies for Playwright |
+| `playwright.config.ts` | Playwright test configuration |
+| `e2e/todo.spec.ts` | Todo list end-to-end tests |
+| `.env.example` | Environment variable template |
+
+### Running Tests
+
+**Option 1: Using Setup Script**
+```bash
+# Start services and run tests automatically
+./setup-dev-environment.sh --test
+```
+
+**Option 2: Manual Test Execution**
+```bash
+# Install dependencies
+npm install
+
+# Install browsers
+npx playwright install chromium firefox webkit
+
+# Run all tests
+npm run test
+
+# Run only Todo tests
+npm run test:todo
+
+# Run tests with UI
+npm run test:ui
+
+# Run tests in headed mode (visible browser)
+npm run test:headed
+```
+
+**Option 3: Using Docker Compose**
+```bash
+# Start services with test profile
+podman compose -f docker-compose.dev-full.yaml --profile test up
+```
+
+### Test Configuration
+
+The `playwright.config.ts` is configured for:
+- **Chromium, Firefox, WebKit** - All major browsers
+- **Parallel execution** - Faster test runs
+- **Screenshots on failure** - Automatic debugging
+- **Video recording** - For debugging
+- **Trace viewer** - Detailed test execution traces
+- **Container-friendly** - Works in Docker/Podman
+
+### Test Cases Included
+
+The `e2e/todo.spec.ts` includes tests for:
+- Login/logout functionality
+- Todo list navigation
+- Creating new todo lists
+- Adding todo items
+- Marking todos as complete
+- Deleting todo items
+- Sync status indicator
+- Manual refresh button
+- Error handling (invalid login)
+- Notifications settings
+
+### Environment Variables
+
+You can customize the test environment:
+
+```bash
+# Set custom test user
+export TEST_USERNAME=myuser
+export TEST_PASSWORD=mypassword
+
+# Set custom Matrix server
+export MATRIX_SERVER=http://localhost:8008
+
+# Set custom web URL
+export PLAYWRIGHT_BASE_URL=http://localhost:8080
+```
+
+Or use the `.env.example` file as a template.
+
+### Viewing Test Results
+
+After running tests, you can view the results:
+
+```bash
+# Open HTML report
+npx playwright show-report
+
+# Open trace viewer for a specific test
+npx playwright show-trace test-results/todo-should-add-a-new-todo-item/trace.zip
+```
+
+### Writing New Tests
+
+To add new tests:
+
+1. Create a new file in `e2e/` (e.g., `e2e/new-feature.spec.ts`)
+2. Use the existing `todo.spec.ts` as a template
+3. Run tests to verify
+
+---
+
+**You now have a complete development environment for Mages with Playwright end-to-end testing!**
