@@ -2,6 +2,7 @@ package org.mlm.mages.todo
 
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.time.Clock
 
 /**
  * Simple in-memory cache for todo rooms.
@@ -18,7 +19,7 @@ open class TodoCache {
     open suspend fun save(room: TodoRoom) {
         mutex.withLock {
             cache[room.roomId] = room
-            lastSyncTimestamp = System.currentTimeMillis()
+            lastSyncTimestamp = Clock.System.now().toEpochMilliseconds()
         }
     }
 
@@ -30,7 +31,7 @@ open class TodoCache {
             rooms.forEach { room ->
                 cache[room.roomId] = room
             }
-            lastSyncTimestamp = System.currentTimeMillis()
+            lastSyncTimestamp = Clock.System.now().toEpochMilliseconds()
         }
     }
 
@@ -84,7 +85,7 @@ open class TodoCache {
      */
     suspend fun isStale(): Boolean {
         val lastSync = getLastSyncTimestamp()
-        val now = System.currentTimeMillis()
+        val now = Clock.System.now().toEpochMilliseconds()
         return (now - lastSync) > 300000 // 5 minutes
     }
 }

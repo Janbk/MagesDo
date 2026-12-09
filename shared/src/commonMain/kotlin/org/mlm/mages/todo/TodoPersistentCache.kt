@@ -1,14 +1,13 @@
 package org.mlm.mages.todo
 
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.mlm.mages.platform.MagesPaths
-import java.io.File
-import java.nio.file.Files
-import java.nio.file.Path
-import java.nio.file.Paths
+import org.mlm.mages.platform.fileExists
+import org.mlm.mages.platform.readTextFileOrNull
+import org.mlm.mages.platform.writeTextFile
+import kotlin.time.Clock
 
 /**
  * Persistent cache for todo rooms.
@@ -18,19 +17,15 @@ import java.nio.file.Paths
  */
 class TodoPersistentCache(
     private val cacheFileName: String = "todo_cache.json",
-    private val json: Json = Json { 
+    private val json: Json = Json {
         prettyPrint = true
         ignoreUnknownKeys = true
     }
 ) : TodoCache() {
     private var loaded = false
-    
-    private val cacheDir: Path by lazy {
-        Paths.get(MagesPaths.cacheDir())
-    }
-    
-    private val cacheFile: Path by lazy {
-        cacheDir.resolve(cacheFileName)
+
+    private val cacheFilePath: String by lazy {
+        "${MagesPaths.cacheDir()}/$cacheFileName"
     }
 
     /**
@@ -48,17 +43,15 @@ class TodoPersistentCache(
      * Load cache from disk
      */
     private suspend fun loadFromDisk() {
-        if (!Files.exists(cacheFile)) return
-        
+        if (!fileExists(cacheFilePath)) return
+
         try {
-            Files.newBufferedReader(cacheFile).use { reader ->
-                val jsonString = reader.readText()
-                val cachedData = json.decodeFromString<TodoCacheData>(jsonString)
-                cachedData.rooms.forEach { room ->
-                    cache[room.roomId] = room
-                }
-                lastSyncTimestamp = cachedData.lastSyncTimestamp
+            val jsonString = readTextFileOrNull(cacheFilePath) ?: return
+            val cachedData = json.decodeFromString<TodoCacheData>(jsonString)
+            cachedData.rooms.forEach { room ->
+                cache[room.roomId] = room
             }
+            lastSyncTimestamp = cachedData.lastSyncTimestamp
         } catch (e: Exception) {
             // Failed to load cache, start fresh
             cache.clear()
@@ -71,17 +64,11 @@ class TodoPersistentCache(
      */
     private suspend fun saveToDisk() {
         try {
-            // Ensure cache directory exists
-            Files.createDirectories(cacheDir)
-            
-            Files.newBufferedWriter(cacheFile).use { writer ->
-                val cacheData = TodoCacheData(
-                    rooms = cache.values.toList(),
-                    lastSyncTimestamp = lastSyncTimestamp
-                )
-                val jsonString = json.encodeToString(cacheData)
-                writer.write(jsonString)
-            }
+            val cacheData = TodoCacheData(
+                rooms = cache.values.toList(),
+                lastSyncTimestamp = lastSyncTimestamp
+            )
+            writeTextFile(cacheFilePath, json.encodeToString(cacheData))
         } catch (e: Exception) {
             // Failed to save cache
         }
@@ -91,7 +78,7 @@ class TodoPersistentCache(
     override suspend fun save(room: TodoRoom) {
         mutex.withLock {
             cache[room.roomId] = room
-            lastSyncTimestamp = System.currentTimeMillis()
+            lastSyncTimestamp = Clock.System.now().toEpochMilliseconds()
             saveToDisk()
         }
     }
@@ -101,7 +88,7 @@ class TodoPersistentCache(
             rooms.forEach { room ->
                 cache[room.roomId] = room
             }
-            lastSyncTimestamp = System.currentTimeMillis()
+            lastSyncTimestamp = Clock.System.now().toEpochMilliseconds()
             saveToDisk()
         }
     }
