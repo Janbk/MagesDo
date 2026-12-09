@@ -24,12 +24,9 @@ services:
     environment:
       - CONTINUWUITY_CONFIG=/config.toml
     restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8008/_matrix/key/v2/server"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 30s
+    # NOTE: the continuwuity image ships no shell/curl, so an in-container
+    # healthcheck can never pass. Readiness is verified from the host by
+    # setup-dev-environment.sh, which polls /_matrix/key/v2/server.
     networks:
       - mages-dev-network
 
@@ -53,7 +50,7 @@ services:
       - MATRIX_SERVER=http://matrix-server:8008
     depends_on:
       matrix-server:
-        condition: service_healthy
+        condition: service_started
     restart: unless-stopped
     networks:
       - mages-dev-network
