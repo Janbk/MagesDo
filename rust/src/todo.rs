@@ -47,6 +47,9 @@ pub async fn create_todo_room(
 ) -> Result<String, FfiError> {
     let mut request = create_room::v3::Request::default();
     request.name = Some(name.clone());
+    // Topic marker lets get_todo_rooms recognize the room immediately,
+    // before the custom.todo.list state event has synced locally.
+    request.topic = Some("#todo".to_string());
     let room = sdk.create_room(request).await?;
     let room_id = room.room_id().to_string();
 
