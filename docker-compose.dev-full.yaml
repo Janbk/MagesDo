@@ -110,6 +110,34 @@ services:
     networks:
       - mages-dev-network
 
+  # Playwright Test Runner (Optional)
+  test-runner:
+    image: node:20-alpine
+    container_name: mages-test-runner
+    working_dir: /srv/app
+    volumes:
+      - ./:/srv/app:Z
+      - /srv/app/node_modules
+    environment:
+      - NODE_ENV=test
+      - MATRIX_SERVER=http://matrix-server:8008
+      - TEST_USERNAME=devuser
+      - TEST_PASSWORD=devpass123
+      - MATRIX_REGISTRATION_TOKEN=mages-dev-registration-token-123
+      - TEST_HOMESERVER=http://matrix-server:8008
+      - PLAYWRIGHT_BASE_URL=http://web-dev:8080
+    depends_on:
+      web-dev:
+        condition: service_started
+      matrix-server:
+        condition: service_healthy
+    profiles:
+      - test
+    networks:
+      - mages-dev-network
+    # Install dependencies and run tests
+    command: sh -c "npm install && npx playwright install chromium && npm run test"
+
 volumes:
   matrix-server-data:
   
