@@ -61,6 +61,7 @@ mod platform;
 #[cfg(not(target_family = "wasm"))]
 mod qr_login;
 mod sections;
+mod todo;
 mod types;
 mod verification_flow;
 mod video_meta;
@@ -68,6 +69,7 @@ mod video_meta;
 mod wasm_bridge;
 
 pub use core::{CoreClient, TimelineManager};
+pub use todo::*;
 pub use types::*;
 
 use errors::{IntoFfi, OptionFfi, ffi_err};
@@ -1323,6 +1325,93 @@ impl Client {
     }
     pub fn is_logged_in(&self) -> bool {
         self.core.is_logged_in()
+    }
+
+    // ============ Todo List Methods ============
+    // NOTE: exported sync fns that block on RT (same as delegate!); uniffi's tokio
+    // runtime feature is disabled, so `async fn` exports would be polled without
+    // a reactor and panic with "there is no reactor running".
+
+    pub fn create_todo_room(
+        &self,
+        name: String,
+        description: Option<String>,
+    ) -> Result<String, FfiError> {
+        crate::check_not_on_runtime("create_todo_room")?;
+        RT.block_on(self.core.create_todo_room(name, description))
+    }
+
+    pub fn get_todo_list_metadata(
+        &self,
+        room_id: String,
+    ) -> Result<Option<TodoListMetadata>, FfiError> {
+        crate::check_not_on_runtime("get_todo_list_metadata")?;
+        RT.block_on(self.core.get_todo_list_metadata(room_id))
+    }
+
+    pub fn add_todo_item(
+        &self,
+        room_id: String,
+        text: String,
+    ) -> Result<TodoItem, FfiError> {
+        crate::check_not_on_runtime("add_todo_item")?;
+        RT.block_on(self.core.add_todo_item(room_id, text))
+    }
+
+    pub fn toggle_todo_item(
+        &self,
+        room_id: String,
+        item_id: String,
+        completed: bool,
+        original_event_id: Option<String>,
+    ) -> Result<(), FfiError> {
+        crate::check_not_on_runtime("toggle_todo_item")?;
+        RT.block_on(
+            self.core
+                .toggle_todo_item(room_id, item_id, completed, original_event_id),
+        )
+    }
+
+    pub fn delete_todo_item(
+        &self,
+        room_id: String,
+        item_id: String,
+        original_event_id: Option<String>,
+    ) -> Result<(), FfiError> {
+        crate::check_not_on_runtime("delete_todo_item")?;
+        RT.block_on(
+            self.core
+                .delete_todo_item(room_id, item_id, original_event_id),
+        )
+    }
+
+    pub fn edit_todo_item(
+        &self,
+        room_id: String,
+        item_id: String,
+        new_text: String,
+        original_event_id: Option<String>,
+    ) -> Result<(), FfiError> {
+        crate::check_not_on_runtime("edit_todo_item")?;
+        RT.block_on(
+            self.core
+                .edit_todo_item(room_id, item_id, new_text, original_event_id),
+        )
+    }
+
+    pub fn load_todo_items(&self, room_id: String) -> Result<Vec<TodoItem>, FfiError> {
+        crate::check_not_on_runtime("load_todo_items")?;
+        RT.block_on(self.core.load_todo_items(room_id))
+    }
+
+    pub fn load_todo_room(&self, room_id: String) -> Result<TodoRoom, FfiError> {
+        crate::check_not_on_runtime("load_todo_room")?;
+        RT.block_on(self.core.load_todo_room(room_id))
+    }
+
+    pub fn get_todo_rooms(&self) -> Result<Vec<TodoRoom>, FfiError> {
+        crate::check_not_on_runtime("get_todo_rooms")?;
+        RT.block_on(self.core.get_todo_rooms())
     }
 
     fn next_sub_id(&self) -> u64 {

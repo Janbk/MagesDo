@@ -11,6 +11,9 @@ import org.mlm.mages.LinkPreview
 import org.mlm.mages.MessageEvent
 import org.mlm.mages.RoomSummary
 import org.mlm.mages.StickerInfo
+import org.mlm.mages.todo.TodoItem
+import org.mlm.mages.todo.TodoListMetadata
+import org.mlm.mages.todo.TodoRoom
 import androidx.compose.runtime.Composable
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
@@ -328,7 +331,7 @@ enum class NotificationKind {
 }
 
 @Serializable
-enum class NotificationContentKind { Text, Media, Sticker, Poll, Location, Reaction, Call, Invite, Unknown }
+enum class NotificationContentKind { Text, Media, Sticker, Poll, Location, Reaction, Call, Invite, Todo, Unknown }
 
 /** Flat wire shape produced by the Rust classifier. */
 @Serializable
@@ -365,6 +368,7 @@ sealed interface ClassifiedNotification {
     data class Reaction(val key: String) : ClassifiedNotification
     data class Call(val invite: Boolean) : ClassifiedNotification
     data object Invite : ClassifiedNotification
+    data object Todo : ClassifiedNotification
     data object Unknown : ClassifiedNotification
 }
 
@@ -407,6 +411,7 @@ fun NotificationContent.classify(): ClassifiedNotification = when (kind) {
     NotificationContentKind.Reaction -> ClassifiedNotification.Reaction(reactionKey.orEmpty())
     NotificationContentKind.Call -> ClassifiedNotification.Call(isInvite == true)
     NotificationContentKind.Invite -> ClassifiedNotification.Invite
+    NotificationContentKind.Todo -> ClassifiedNotification.Todo
     NotificationContentKind.Unknown -> ClassifiedNotification.Unknown
 }
 
@@ -457,6 +462,7 @@ suspend fun notificationSummary(content: ClassifiedNotification): String = when 
     is ClassifiedNotification.Call ->
         if (content.invite) getString(Res.string.incoming_call) else getString(Res.string.call_update)
     ClassifiedNotification.Invite -> getString(Res.string.room_invite)
+    ClassifiedNotification.Todo -> getString(Res.string.todo_notification)
     ClassifiedNotification.Unknown -> getString(Res.string.new_event)
 }
 
@@ -994,6 +1000,18 @@ interface MatrixPort {
     suspend fun loginEmail(email: String, password: String, deviceDisplayName: String?)
     suspend fun loginPhone(country: String, phone: String, password: String, deviceDisplayName: String?)
     suspend fun listRooms(): List<RoomSummary>
+
+    // ============ Todo List ============
+    suspend fun getTodoRooms(): List<TodoRoom>
+    suspend fun createTodoRoom(name: String, description: String?): String
+    suspend fun getTodoListMetadata(roomId: String): TodoListMetadata?
+    suspend fun addTodoItem(roomId: String, text: String): TodoItem
+    suspend fun toggleTodoItem(roomId: String, itemId: String, completed: Boolean, originalEventId: String?): Result<Unit>
+    suspend fun deleteTodoItem(roomId: String, itemId: String, originalEventId: String?): Result<Unit>
+    suspend fun editTodoItem(roomId: String, itemId: String, newText: String, originalEventId: String?): Result<Unit>
+    suspend fun loadTodoItems(roomId: String): List<TodoItem>
+    suspend fun loadTodoRoom(roomId: String): TodoRoom
+
     suspend fun recent(roomId: String, limit: Int = 50): List<MessageEvent>
     suspend fun eventsByIds(roomId: String, eventIds: List<String>): List<MessageEvent>
     suspend fun eventDetails(roomId: String, eventId: String): MessageEvent?

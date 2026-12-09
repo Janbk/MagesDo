@@ -571,6 +571,33 @@ wasm_delegate! { webffi_unit;
     "clearUserCall"        => clear_user_call();
 }
 
+wasm_delegate! { |r: Result<Vec<TodoRoom>, crate::FfiError>| to_json(&r.unwrap_or_default());
+    "getTodoRooms"      => get_todo_rooms();
+}
+
+wasm_delegate! { |r: Result<Vec<TodoItem>, crate::FfiError>| to_json(&r.unwrap_or_default());
+    "loadTodoItems"     => load_todo_items(room_id: String);
+}
+
+wasm_delegate! { |r: Result<String, crate::FfiError>| to_json(&r.unwrap_or_default());
+    "createTodoRoom"    => create_todo_room(name: String, description: Option<String>);
+}
+
+wasm_delegate! { webffi_value;
+    "addTodoItem"       => add_todo_item(room_id: String, text: String);
+    "loadTodoRoom"      => load_todo_room(room_id: String);
+}
+
+wasm_delegate! { webffi_option;
+    "getTodoListMetadata" => get_todo_list_metadata(room_id: String);
+}
+
+wasm_delegate! { webffi_unit;
+    "toggleTodoItem"    => toggle_todo_item(room_id: String, item_id: String, completed: bool, original_event_id: Option<String>);
+    "deleteTodoItem"    => delete_todo_item(room_id: String, item_id: String, original_event_id: Option<String>);
+    "editTodoItem"      => edit_todo_item(room_id: String, item_id: String, new_text: String, original_event_id: Option<String>);
+}
+
 wasm_delegate! { |r| to_json(&r);
     "rooms"             => rooms()                                                or Vec::<RoomSummary>::new();
     "recentEvents"      => recent_events(room_id: String, limit: u32)             or Vec::<MessageEvent>::new();

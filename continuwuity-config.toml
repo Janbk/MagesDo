@@ -1,0 +1,38 @@
+# Continuwuity configuration for Mages development
+# Used by docker-compose.dev-full.yaml
+#
+# This configuration sets up a Matrix test server for development
+# and testing of Mages Todo lists.
+
+[global]
+# Server name (used in Matrix IDs)
+server_name = "localhost"
+
+# Bind address
+address = "0.0.0.0"
+
+# Port to listen on (must match docker-compose port mapping)
+port = 8008
+
+# Database path (inside container)
+database_path = "/data/continuwuity.db"
+
+# Allow registration with token
+allow_registration = true
+
+# Static registration token for test users
+# First user must use bootstrap token from logs, then this works
+registration_token = "mages-dev-registration-token-123"
+
+# Log level (debug, info, warn, error)
+log = "info"
+
+# Enable metrics endpoint (optional)
+# metrics_port = 8009
+
+# Maximum request size (optional)
+# max_request_size = 10485760
+
+# CORS settings (optional)
+# [global.cors]
+# allowed_origins = ["http://localhost:8080", "http://127.0.0.1:8080"]
