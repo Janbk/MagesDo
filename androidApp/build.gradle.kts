@@ -19,7 +19,7 @@ kotlin {
 
 android {
 
-    namespace = "org.mlm.mages"
+    namespace = "org.mlm.magesdo"
     ndkVersion = libs.versions.android.ndkVersion.get()
     compileSdk {
         version = release(libs.versions.android.compileSdk.get().toInt()) {
@@ -28,7 +28,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "org.mlm.mages"
+        applicationId = "org.mlm.magesdo"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 1911

@@ -1,0 +1,95 @@
+# Docker Compose configuration for building Mages Android APK
+#
+# Works with both Docker and Podman
+#
+# Usage:
+#   docker compose -f containers/docker-compose.android.yaml build
+#   docker compose -f containers/docker-compose.android.yaml run --rm builder
+#
+# Or with Podman:
+#   podman compose -f containers/docker-compose.android.yaml build
+#   podman compose -f containers/docker-compose.android.yaml run --rm builder
+
+version: '3.8'
+
+services:
+  builder:
+    build:
+      context: ..
+      dockerfile: containers/Dockerfile.android
+      args:
+        # Android versions (can be customized)
+        - ANDROID_API=37.2
+        - ANDROID_BUILD_TOOLS=37.0.0
+        - ANDROID_NDK_VERSION=29.0.14206865
+        - CARGO_NDK_VERSION=4.1.2
+    container_name: mages-android-builder
+    volumes:
+      # Mount the project directory for persistent builds
+      - ..:/srv/app
+    working_dir: /srv/app
+    # Build debug APK (no signing required)
+    command: >
+      sh -c '
+        ./gradlew :androidApp:assembleDebug --no-daemon --stacktrace &&
+        echo "Build completed! APKs are in androidApp/build/outputs/apk/debug/" &&
+        ls -la androidApp/build/outputs/apk/debug/ || true
+      '
+    # Environment variables
+    environment:
+      - GRADLE_USER_HOME=/srv/app/.gradle
+      - CARGO_HOME=/srv/app/.cargo
+      - ANDROID_SDK_ROOT=/opt/android-sdk
+      - ANDROID_NDK_HOME=/opt/android-sdk/ndk/29.0.14206865
+      - ANDROID_HOME=/opt/android-sdk
+    # Resource limits (Android SDK + NDK + build = large)
+    deploy:
+      resources:
+        limits:
+          memory: 12G
+    # Allow interactive mode
+    stdin_open: true
+    tty: true
+
+  # Service to serve built APKs
+  server:
+    image: alpine:3.24
+    container_name: mages-android-server
+    ports:
+      - "8080:8080"
+    volumes:
+      - ..:/srv/app:ro
+    working_dir: /srv/app
+    command: >
+      sh -c '
+        apk add lighttpd &&
+        echo "server.document-root = \"/srv/app/androidApp/build/outputs/apk/debug\"" > /etc/lighttpd/lighttpd.conf &&
+        echo "server.port = 8080" >> /etc/lighttpd/lighttpd.conf &&
+        echo "mimetype.assign = ( \"\" => \"application/octet-stream\" )" >> /etc/lighttpd/lighttpd.conf &&
+        lighttpd -D -f /etc/lighttpd/lighttpd.conf
+      '
+    depends_on:
+      builder:
+        condition: service_completed_successfully
+
+  # Service for release builds (requires keystore)
+  # Uncomment and configure if you have a signing keystore
+  # release-builder:
+  #   build:
+  #     context: ..
+  #     dockerfile: containers/Dockerfile.android
+  #   volumes:
+  #     - ..:/srv/app
+  #     - ./release.keystore:/srv/app/release.keystore:ro
+  #   working_dir: /srv/app
+  #   environment:
+  #     - KEYSTORE_PATH=/srv/app/release.keystore
+  #     - STORE_PASSWORD=${STORE_PASSWORD}
+  #     - KEY_ALIAS=${KEY_ALIAS}
+  #     - KEY_PASSWORD=${KEY_PASSWORD}
+  #   command: >
+  #     sh -c '
+  #       ./gradlew :androidApp:assembleRelease --no-daemon --stacktrace &&
+  #       echo "Release APK built!" &&
+  #       ls -la androidApp/build/outputs/apk/release/ || true
+  #     '

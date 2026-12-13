@@ -35,3 +35,8 @@ vendor-uniffi/
 webApp/src/wasm/
 
 /.direnv
+
+# Playwright
+/test-results/
+/playwright-report/
+/node_modules/

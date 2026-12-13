@@ -129,6 +129,20 @@ object NotificationToggles {
         defaultUiValue = false,
     )
 
+    val todos = PushRuleToggle(
+        id = "todos",
+        label = Res.string.todo_notifications,
+        description = Res.string.notify_for_todo_list_changes,
+        rules = listOf(
+            PushRuleBinding(PushRuleKind.Underride, "org.mlm.mages.todo.list"),
+            PushRuleBinding(PushRuleKind.Underride, "org.mlm.mages.todo.item"),
+            PushRuleBinding(PushRuleKind.Underride, "org.mlm.mages.todo.toggle"),
+            PushRuleBinding(PushRuleKind.Underride, "org.mlm.mages.todo.delete"),
+            PushRuleBinding(PushRuleKind.Underride, "org.mlm.mages.todo.edit"),
+        ),
+        defaultUiValue = false,
+    )
+
     val all: List<PushRuleToggle> = listOf(
         dmMessages,
         groupMessages,
@@ -141,5 +155,6 @@ object NotificationToggles {
         calls,
         roomUpgrades,
         suppressBotNotices,
+        todos,
     )
 }

@@ -1,0 +1,65 @@
+# Docker Compose configuration for building Mages Linux desktop application
+#
+# Usage:
+#   docker compose -f containers/docker-compose.desktop.yaml build
+#   docker compose -f containers/docker-compose.desktop.yaml run --rm builder
+#
+# Or to build and extract artifacts:
+#   docker compose -f containers/docker-compose.desktop.yaml up --build
+#   # Artifacts will be in ./desktopApp/build/compose/binaries/main
+
+version: '3.8'
+
+services:
+  builder:
+    build:
+      context: ..
+      dockerfile: containers/Dockerfile.desktop
+      args:
+        # Allow overriding JDK version
+        - jdk_version=25
+    container_name: mages-desktop-builder
+    volumes:
+      # Mount the project directory for persistent builds
+      - ..:/srv/app
+    working_dir: /srv/app
+    # Run the build command
+    command: >
+      sh -c '
+        ./gradlew :desktopApp:packageDistributionForCurrentOS --no-daemon --stacktrace &&
+        echo "Build completed! Artifacts are in desktopApp/build/compose/binaries/main/" &&
+        ls -la desktopApp/build/compose/binaries/main/ || true
+      '
+    # Environment variables
+    environment:
+      - GRADLE_USER_HOME=/srv/app/.gradle
+      - CARGO_HOME=/srv/app/.cargo
+    # Resource limits
+    deploy:
+      resources:
+        limits:
+          memory: 8G
+    # Allow interactive mode
+    stdin_open: true
+    tty: true
+
+  # Service to serve built packages (optional)
+  server:
+    image: alpine:3.24
+    container_name: mages-desktop-server
+    ports:
+      - "8080:8080"
+    volumes:
+      - ..:/srv/app:ro
+    working_dir: /srv/app
+    command: >
+      sh -c '
+        apk add lighttpd &&
+        echo "server.document-root = \"/srv/app/desktopApp/build/compose/binaries/main\"" > /etc/lighttpd/lighttpd.conf &&
+        echo "server.port = 8080" >> /etc/lighttpd/lighttpd.conf &&
+        echo "mimetype.assign = ( \"\" => \"application/octet-stream\" )" >> /etc/lighttpd/lighttpd.conf &&
+        lighttpd -D -f /etc/lighttpd/lighttpd.conf
+      '
+    depends_on:
+      builder:
+        condition: service_completed_successfully

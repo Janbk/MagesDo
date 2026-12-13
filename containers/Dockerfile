@@ -60,7 +60,7 @@ RUN \
     printf '  ".map"    => "application/json",\n' && \
     printf '  ""        => "application/octet-stream"\n' && \
     printf ')\n' && \
-    printf 'server.document-root = "/srv/app"\n' && \
+    printf 'server.document-root = "/srv/app/webApp/build/dist/wasmJs/productionExecutable"\n' && \
     printf 'server.feature-flags += (\n' && \
     printf '  "server.h2c" => "disable",\n' && \
     printf '  "server.h2proto" => "disable"\n' && \
@@ -74,7 +74,7 @@ RUN \
 COPY \
   --chown=${user}:${user} \
   --from=builder \
-  ["/srv/app/webApp/build/dist/wasmJs/productionExecutable", "${app_dir}"]
+  ["/srv/app/webApp/build/dist/wasmJs/productionExecutable", "${app_dir}/webApp/build/dist/wasmJs/productionExecutable"]
 EXPOSE ${port}
 USER ${user}
 WORKDIR ${app_dir}

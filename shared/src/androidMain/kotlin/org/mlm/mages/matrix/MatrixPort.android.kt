@@ -23,6 +23,9 @@ import mages.MemberActionState as FfiMemberActionState
 import mages.MessageActionState as FfiMessageActionState
 import mages.MediaRetentionPolicyInfo as FfiMediaRetentionPolicyInfo
 import org.mlm.mages.*
+import org.mlm.mages.todo.TodoItem
+import org.mlm.mages.todo.TodoListMetadata
+import org.mlm.mages.todo.TodoRoom
 import org.mlm.mages.platform.AndroidBrowserAuthCoordinator
 import org.mlm.mages.platform.MagesPaths
 import java.util.concurrent.Executors
@@ -169,6 +172,67 @@ class RustMatrixPort(private val isProbe: Boolean = false) : MatrixPort, Verific
     override suspend fun listRooms(): List<RoomSummary> =
         withContext(matrixDispatcher) {
             withClient { it.rooms().map { r -> r.toModel() } }
+        }
+
+    // ============ Todo List ============
+
+    override suspend fun getTodoRooms(): List<TodoRoom> =
+        withContext(matrixDispatcher) {
+            withClient { it.getTodoRooms().map { r -> r.toModel() } }
+        }
+
+    override suspend fun createTodoRoom(name: String, description: String?): String =
+        withContext(matrixDispatcher) {
+            withClient { it.createTodoRoom(name, description) }
+        }
+
+    override suspend fun getTodoListMetadata(roomId: String): TodoListMetadata? =
+        withContext(matrixDispatcher) {
+            withClient { it.getTodoListMetadata(roomId)?.toModel() }
+        }
+
+    override suspend fun addTodoItem(roomId: String, text: String): TodoItem =
+        withContext(matrixDispatcher) {
+            withClient { it.addTodoItem(roomId, text).toModel() }
+        }
+
+    override suspend fun toggleTodoItem(
+        roomId: String,
+        itemId: String,
+        completed: Boolean,
+        originalEventId: String?,
+    ): Result<Unit> =
+        withContext(matrixDispatcher) {
+            runCatching { withClient { it.toggleTodoItem(roomId, itemId, completed, originalEventId) } }
+        }
+
+    override suspend fun deleteTodoItem(
+        roomId: String,
+        itemId: String,
+        originalEventId: String?,
+    ): Result<Unit> =
+        withContext(matrixDispatcher) {
+            runCatching { withClient { it.deleteTodoItem(roomId, itemId, originalEventId) } }
+        }
+
+    override suspend fun editTodoItem(
+        roomId: String,
+        itemId: String,
+        newText: String,
+        originalEventId: String?,
+    ): Result<Unit> =
+        withContext(matrixDispatcher) {
+            runCatching { withClient { it.editTodoItem(roomId, itemId, newText, originalEventId) } }
+        }
+
+    override suspend fun loadTodoItems(roomId: String): List<TodoItem> =
+        withContext(matrixDispatcher) {
+            withClient { it.loadTodoItems(roomId).map { t -> t.toModel() } }
+        }
+
+    override suspend fun loadTodoRoom(roomId: String): TodoRoom =
+        withContext(matrixDispatcher) {
+            withClient { it.loadTodoRoom(roomId).toModel() }
         }
 
     override suspend fun recent(roomId: String, limit: Int): List<MessageEvent> =
@@ -778,6 +842,33 @@ class RustMatrixPort(private val isProbe: Boolean = false) : MatrixPort, Verific
     private fun mages.ForwardResult.toModel() = ForwardResult(
         sent = sent,
         failed = failed
+    )
+
+    private fun mages.TodoListMetadata.toModel() = TodoListMetadata(
+        name = name,
+        description = description,
+        createdAtMs = createdAtMs,
+        createdBy = createdBy,
+        color = color,
+        isPublic = isPublic,
+    )
+
+    private fun mages.TodoItem.toModel() = TodoItem(
+        id = id,
+        text = text,
+        completed = completed,
+        createdAtMs = createdAtMs,
+        createdBy = createdBy,
+        dueDate = dueDate,
+        priority = priority,
+        tags = tags,
+    )
+
+    private fun mages.TodoRoom.toModel() = TodoRoom(
+        roomId = roomId,
+        roomName = roomName,
+        metadata = metadata?.toModel(),
+        todos = todos.map { it.toModel() },
     )
 
     private fun mages.RoomInfoSnapshot.toModel() = RoomInfoSnapshot(
